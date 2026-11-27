@@ -1,0 +1,125 @@
+# Matrice des pannes de fournisseurs (story 7.10, AR-67 (5)) : transcription de la table AD-39 (`ARCHITECTURE-SPINE.md`) puis une ligne par dépendance et mode de panne.
+# La section `ad39` COPIE la table du document d'architecture (un test échoue au moindre écart) ; `lignes` la décline. Tests : `tests/pannes/test_matrice_couverture.py`.
+ad39:
+  - cle: petit_modele
+    dependance: "Petit modèle (classification, réécriture)"
+    delai: "15 s ; sortie de classification ou de réécriture non conforme = échec fermé, jamais d'acceptation par défaut"
+    comportement: "avant la création des messages : `503` JSON, rien écrit, question conservée dans le compositeur et « Renvoyer » ; en cours de flux : `erreur` de type `panne`, question conservée"
+    code: "`FOURNISSEUR_IA_INDISPONIBLE`"
+  - cle: notation
+    dependance: "Notation (`Reranker`)"
+    delai: "15 s, sortie non conforme"
+    comportement: "note 0 si sortie invalide ; panne si indisponible"
+    code: "`FOURNISSEUR_IA_INDISPONIBLE`"
+  - cle: embeddings_pgvector
+    dependance: "Embeddings ou pgvector"
+    delai: "10 s"
+    comportement: "panne, aucune réponse inventée"
+    code: "`RECHERCHE_INDISPONIBLE`"
+  - cle: tavily_mixte
+    dependance: "Tavily, décision mixte"
+    delai: "8 s"
+    comportement: "réponse sur les cours seuls, `web_non_consulte = true`"
+    code: "aucun, pas une erreur"
+  - cle: tavily_web
+    dependance: "Tavily, décision web seule"
+    delai: "8 s"
+    comportement: "`fin` avec `issue = AUCUNE_SOURCE_FIABLE` et `web_non_consulte = true`"
+    code: "`AUCUNE_SOURCE_FIABLE`"
+  - cle: generation
+    dependance: "Génération (modèle principal)"
+    delai: "premier jeton 20 s ; coupure en cours"
+    comportement: "texte reçu conservé, message `interrompue` ou `erreur`"
+    code: "`FOURNISSEUR_IA_INDISPONIBLE`"
+  - cle: controle_sortie
+    dependance: "Contrôle de sortie"
+    delai: "15 s"
+    comportement: "échec fermé : retrait avec le motif `verification_indisponible`"
+    code: "événement `retrait`"
+  - cle: postgres
+    dependance: "Supabase Postgres"
+    delai: "5 s"
+    comportement: "refus de la requête"
+    code: "`SERVICE_INDISPONIBLE`"
+  - cle: auth
+    dependance: "Supabase Auth"
+    delai: "5 s"
+    comportement: "refus de la requête, jamais d'accès accordé"
+    code: "`AUTH_INDISPONIBLE`"
+  - cle: vision
+    dependance: "Vision (indexation)"
+    delai: "30 s"
+    comportement: "document en `echec` dès qu'une page échoue après le nouvel essai"
+    code: "`VISION_INDISPONIBLE`"
+  - cle: petit_modele_indexation
+    dependance: "Petit modèle (classification à l'indexation)"
+    delai: "15 s"
+    comportement: "sortie non conforme : passage en quarantaine ; indisponible : document en `echec`"
+    code: "`FOURNISSEUR_IA_INDISPONIBLE`"
+  - cle: embeddings_indexation
+    dependance: "Embeddings (indexation)"
+    delai: "10 s"
+    comportement: "document en `echec`"
+    code: "`FOURNISSEUR_IA_INDISPONIBLE`"
+  - cle: storage_import
+    dependance: "Storage (import)"
+    delai: "10 s"
+    comportement: "import refusé, rien écrit en base"
+    code: "`SERVICE_INDISPONIBLE`"
+
+# Une ligne par dépendance et mode de panne. `message` : état du message d'après (aucun = rien écrit avant la création des messages ; erreur ; retiree ; ok ; en_generation).
+# `conserve` : ce qui reste (compositeur, session, texte_recu, fichier). `action` : action proposée à l'Étudiant par le contrat SSE existant (renvoyer : même
+# client_message_id, sans doublon ; aucune : dégradation sans erreur). `tests` : tests EXISTANTS étiquetés `matrice("<id>")` (non réécrits) ; `nouveau` : joué par
+# `tests/pannes/` (vrai routeur, vrai pipeline, horloge simulée).
+lignes:
+  # --- petit modèle (classification, réécriture)
+  - {id: petit_modele.classification_indisponible, ad39: petit_modele, mode: "503 du fournisseur (un nouvel essai)", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
+  - {id: petit_modele.sortie_non_conforme, ad39: petit_modele, mode: "sortie hors schéma (échec fermé)", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
+  - {id: petit_modele.delai_15s, ad39: petit_modele, mode: "délai de 15 s dépassé", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
+  - {id: petit_modele.quota, ad39: petit_modele, mode: "quota ou facturation épuisé (aucun nouvel essai)", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
+  - {id: petit_modele.reecriture_avec_contexte, ad39: petit_modele, mode: "réécriture indisponible au 2e message de la Session", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
+  # --- notation
+  - {id: notation.sortie_invalide_note_0, ad39: notation, mode: "sortie non conforme : note 0 pour tous les passages", delai_s: 15, code: AUCUNE_SOURCE_FIABLE, message: ok, conserve: session, action: aucune, tests: nouveau}
+  - {id: notation.indisponible, ad39: notation, mode: "petit modèle indisponible : panne", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: notation.delai_15s, ad39: notation, mode: "délai de 15 s dépassé : panne", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  # --- embeddings et pgvector
+  - {id: embeddings.indisponible, ad39: embeddings_pgvector, mode: "embeddings indisponibles", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: embeddings.delai_10s, ad39: embeddings_pgvector, mode: "délai de 10 s dépassé", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: pgvector.indisponible, ad39: embeddings_pgvector, mode: "recherche pgvector en panne (un nouvel essai)", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: pgvector.delai_10s, ad39: embeddings_pgvector, mode: "délai de 10 s dépassé (un nouvel essai)", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  # --- Tavily
+  - {id: tavily.mixte_indisponible, ad39: tavily_mixte, mode: "service indisponible en décision mixte", delai_s: 8, code: aucun, message: ok, conserve: session, action: aucune, tests: nouveau}
+  - {id: tavily.mixte_delai_8s, ad39: tavily_mixte, mode: "délai de 8 s dépassé en décision mixte", delai_s: 8, code: aucun, message: ok, conserve: session, action: aucune, tests: nouveau}
+  - {id: tavily.web_indisponible, ad39: tavily_web, mode: "service indisponible en décision web seule", delai_s: 8, code: AUCUNE_SOURCE_FIABLE, message: ok, conserve: session, action: aucune, tests: nouveau}
+  # --- génération (modèle principal)
+  - {id: generation.premier_jeton_20s, ad39: generation, mode: "premier jeton après 20 s (un nouvel essai)", delai_s: 20, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: generation.coupure_en_cours_de_flux, ad39: generation, mode: "coupure en cours de flux", delai_s: 20, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: texte_recu, action: renvoyer, tests: nouveau}
+  - {id: generation.quota, ad39: generation, mode: "quota ou facturation épuisé", delai_s: 20, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  # --- contrôle de sortie
+  - {id: controle_sortie.delai_15s, ad39: controle_sortie, mode: "délai de 15 s dépassé", delai_s: 15, code: retrait, message: retiree, conserve: session, action: aucune, tests: nouveau}
+  - {id: controle_sortie.sortie_non_conforme, ad39: controle_sortie, mode: "sortie non conforme", delai_s: 15, code: retrait, message: retiree, conserve: session, action: aucune, tests: nouveau}
+  - {id: controle_sortie.indisponible, ad39: controle_sortie, mode: "petit modèle indisponible", delai_s: 15, code: retrait, message: retiree, conserve: session, action: aucune, tests: nouveau}
+  # --- Supabase Postgres
+  - {id: postgres.indisponible, ad39: postgres, mode: "base injoignable", delai_s: 5, code: SERVICE_INDISPONIBLE, message: aucun, conserve: session, action: renvoyer, tests: ["tests/test_session_verifiee.py::test_postgres_indisponible_503"]}
+  - {id: postgres.lent_5s, ad39: postgres, mode: "base lente au-delà de 5 s", delai_s: 5, code: SERVICE_INDISPONIBLE, message: aucun, conserve: session, action: renvoyer, tests: ["tests/test_limites_debit.py::test_base_des_limites_lente_au_dela_de_5_secondes_503"]}
+  - {id: postgres.pool_sature, ad39: postgres, mode: "pool de 5 connexions saturé", delai_s: 5, code: SERVICE_INDISPONIBLE, message: aucun, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: postgres.finalisation_en_panne, ad39: postgres, mode: "panne de la base pendant la finalisation du message", delai_s: 5, code: ERREUR_INTERNE, message: en_generation, conserve: session, action: renvoyer, tests: nouveau}
+  # --- Supabase Auth (jamais d'accès accordé)
+  - {id: auth.indisponible, ad39: auth, mode: "Auth injoignable pour un jeton localement valide", delai_s: 5, code: AUTH_INDISPONIBLE, message: aucun, conserve: session, action: renvoyer, tests: ["tests/test_session_verifiee.py::test_supabase_indisponible_503_echec_ferme"]}
+  - {id: auth.revoquee_pendant_flux, ad39: auth, mode: "session révoquée détectée pendant un flux (vérification toutes les 10 s)", delai_s: 5, code: CONNEXION_EXPIREE, message: erreur, conserve: session, action: renvoyer, tests: ["tests/test_renvoi_pannes_interruption.py::test_verification_toutes_les_10_s_arrete_la_generation_et_n_ecrit_rien"]}
+  - {id: auth.indisponible_pendant_flux, ad39: auth, mode: "Auth indisponible pendant un flux : la génération CONTINUE (décision de la story 3.13a, voir deferred-work)", delai_s: 5, code: aucun, message: ok, conserve: session, action: aucune, tests: ["tests/test_renvoi_pannes_interruption.py::test_verification_session_auth_indisponible_ne_coupe_pas_la_generation"]}
+  # --- indexation
+  - {id: vision.page_en_echec, ad39: vision, mode: "vision en échec sur une page après le nouvel essai : Document en échec, fichier original conservé, relance possible", delai_s: 30, code: VISION_INDISPONIBLE, message: aucun, conserve: fichier, action: renvoyer, tests: ["tests/test_vision_quarantaine.py::test_vision_indisponible_pour_une_page_echec_du_document_sans_passage_restant", "tests/test_relance_indexation.py::test_relance_d_un_document_en_echec"]}
+  - {id: indexation.petit_modele_non_conforme, ad39: petit_modele_indexation, mode: "sortie non conforme : passage en quarantaine", delai_s: 15, code: aucun, message: aucun, conserve: fichier, action: aucune, tests: ["tests/test_vision_quarantaine.py::test_classification_non_conforme_echec_ferme_en_quarantaine"]}
+  - {id: indexation.petit_modele_indisponible, ad39: petit_modele_indexation, mode: "petit modèle indisponible : Document en échec", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: fichier, action: renvoyer, tests: ["tests/test_vision_quarantaine.py::test_petit_modele_indisponible_echec_sans_passage_non_classe"]}
+  - {id: indexation.embeddings_panne, ad39: embeddings_indexation, mode: "embeddings en panne : Document en échec, passages déjà écrits supprimés", delai_s: 10, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: fichier, action: renvoyer, tests: ["tests/test_indexation.py::test_embedder_indisponible_supprime_les_passages_deja_ecrits"]}
+  - {id: indexation.reprise_apres_arret, ad39: embeddings_indexation, mode: "indexation interrompue (arrêt du serveur) : reprise seule par le battement", delai_s: 10, code: aucun, message: aucun, conserve: fichier, action: aucune, tests: ["tests/test_indexation.py::test_reprise_battement_perime_non_actif_ignore_puis_relance"]}
+  - {id: storage.import_indisponible, ad39: storage_import, mode: "Storage injoignable ou en délai à l'import : import refusé, rien écrit en base", delai_s: 10, code: SERVICE_INDISPONIBLE, message: aucun, conserve: fichier, action: renvoyer, tests: ["tests/test_documents.py::test_storage_en_panne"]}
+  # --- vraies erreurs des adaptateurs (httpx.MockTransport, sans réseau)
+  - {id: sdk.openai_petit_modele, ad39: petit_modele, mode: "erreurs réelles de l'adaptateur OpenAI (JSON strict) : délai, connexion refusée, 401, 429 quota, 429 débit, 500, JSON invalide", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
+  - {id: sdk.openai_generation, ad39: generation, mode: "erreurs réelles de l'adaptateur OpenAI en flux, dont flux coupé", delai_s: 20, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: texte_recu, action: renvoyer, tests: nouveau}
+  - {id: sdk.openai_embeddings, ad39: embeddings_pgvector, mode: "erreurs réelles de l'adaptateur d'embeddings OpenAI", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: sdk.tavily, ad39: tavily_mixte, mode: "erreurs réelles de l'adaptateur Tavily", delai_s: 8, code: aucun, message: ok, conserve: session, action: aucune, tests: nouveau}
+  - {id: sdk.supabase_auth, ad39: auth, mode: "erreurs réelles de l'adaptateur Supabase Auth : jamais VALIDE", delai_s: 5, code: AUTH_INDISPONIBLE, message: aucun, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: sdk.supabase_storage, ad39: storage_import, mode: "erreurs réelles de l'adaptateur Supabase Storage", delai_s: 10, code: SERVICE_INDISPONIBLE, message: aucun, conserve: fichier, action: renvoyer, tests: nouveau}
+  - {id: sdk.openai_cle_invalide, ad39: petit_modele, mode: "clé OpenAI invalide (401) de bout en bout : la clé n'apparaît nulle part", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}

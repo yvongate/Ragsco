@@ -1,0 +1,288 @@
+# Sessions, questions et génération des réponses
+
+Référence technique du backend, déplacée du `README.md` racine (stories 3.1 à 3.14, 4.3, 4.4 et 6.1). Texte inchangé. Retour : [README du dépôt](../../README.md), [index de la documentation](../README.md).
+
+## Sessions et questions (story 3.1)
+
+Migration `0011_sessions_messages.sql` (tables `sessions` et `messages`, RLS « tout refuser », droits `ragsco_app` :
+`SELECT`/`INSERT`, `UPDATE` colonne par colonne sur `sessions(titre, maj_le)` et `messages(contenu, statut)`, aucun
+`DELETE`). Les migrations `0009` et `0010` existant déjà (epic 2), les migrations suivantes de l'epic 3 sont décalées
+d'un cran (`0012`…). Jamais appliquée au Supabase réel par la session de développement.
+
+- `POST /api/v1/sessions` (sans corps, Étudiant actif) : `201 {id, titre: null, cree_le}` ; le propriétaire vient du jeton.
+  Administrateur : `403 ACCES_REFUSE` ; compte désactivé : `403 COMPTE_DESACTIVE`.
+- `POST /api/v1/sessions/{session_id}/messages` `{client_message_id, contenu}` : la question (`ok`) et la réponse
+  (`en_generation`) sont créées en UNE transaction (titre de 60 caractères coupé à un mot posé s'il manque, `maj_le`
+  mis à jour), puis la réponse est un flux `text/event-stream` (`Cache-Control: no-cache`, `X-Accel-Buffering: no`,
+  commentaire `: keep-alive` toutes les `SSE_MAINTIEN_SECONDES` = 10 s, trames `event:` / `data:` JSON). Le port
+  `PipelineReponse` (`backend/app/ports/pipeline_reponse.py`) produit les événements (implémentation réelle en story 3.2,
+  voir ci-dessous). `fin` finalise le message `ok`, `erreur` ou une panne du pipeline `erreur`, une coupure du client
+  `interrompue`.
+- Erreurs (codes déjà dans AD-29, aucun ajout) : `404 SESSION_INTROUVABLE` (Session d'autrui, inconnue ou mal formée,
+  jamais 403 ni 422), `422 REQUETE_INVALIDE` (vide, espaces, corps invalide), `422 QUESTION_TROP_LONGUE` (plus de 2 000
+  caractères après retrait des espaces de bord), `409 REQUETE_INVALIDE` (même `client_message_id` déjà reçu dans la
+  Session : aucune ligne créée ; la rejouabilité vient en story 3.13).
+- `GET /api/v1/sessions/{session_id}/sources/{source_id}/image` (story 3.10, Étudiant actif) : `200 image/webp` avec
+  `Cache-Control: private, max-age=300`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`. Seules la
+  Session et la Source viennent du chemin : UNE requête filtrée par propriétaire vérifie que la Source appartient à un
+  message `ok` de la Session de l'appelant, que `document_id` et une page numérique (`p. 3` ou `p. 3, section`, lue dans
+  la ligne) sont renseignés et que le Document est `actif` ; l'image est lue par `documents.service.lire_image_page`
+  (port `FileStorage`, `documents/<id>/pages/<n>`, 8 Mio au plus, aucune connexion tenue pendant la lecture). Toute autre
+  situation : `404 IMAGE_INTROUVABLE` sans révéler la cause (autre échec du Storage : `503 SERVICE_INDISPONIBLE`) ; exige aussi indexation `termine` et page <= `nb_pages`. Aucune
+  route de liste des pages, aucun numéro de page libre, aucune URL signée. `SourceCitee.image_disponible` (sans lire le
+  Storage) et `description_page` (400 caractères au plus, passage `visuel` hors quarantaine de la tentative courante)
+  sont calculés en une requête groupée par `documents.service.lire_pages_citees`.
+
+## Recherche et génération en flux (story 3.2)
+
+Aucune migration. `chat.pipeline.executer(question, contexte, ports, traceur)` (sans écriture, `traceur` facultatif et
+sans effet) enchaîne : `etape` `recherche` (`nb_documents`) -> embedding (`Embedder`) -> `Retriever` -> 5 premiers
+passages de la fusion RRF -> `etape` `generation` (`decision: cours`) -> `jeton` par fragment -> `fin`
+(`message_id`, `statut`, `decision`, `issue`, `web_non_consulte`, `sujet_sensible`). Aucun passage : pas de génération,
+`fin` avec `issue: AUCUNE_SOURCE_FIABLE`. Pannes : `erreur` `RECHERCHE_INDISPONIBLE` (Embedder ou pgvector, 10 s, un
+nouvel essai) et `FOURNISSEUR_IA_INDISPONIBLE` (premier jeton absent 20 s après un nouvel essai, quota ou facturation,
+coupure : le texte reçu est conservé, message `erreur`) ; écriture finale refusée (Session supprimée) :
+`erreur` `SESSION_SUPPRIMEE`, rien d'écrit.
+
+- Port `Retriever` (`app/ports/retriever.py`), adaptateur `app/adapters/pgvector/` : 50 candidats vectoriels (cosinus)
+  et 50 plein texte (`websearch_to_tsquery('french', …)` sur `passages.recherche`), fusion RRF (`RRF_CONSTANTE` = 60), 20
+  passages au plus, filtre de contrat sur chaque requête (Document `actif`, indexation `termine`, tentative courante,
+  hors quarantaine, `EMBEDDING_MODELE` courant). Scans itératifs HNSW par transaction (`SET LOCAL hnsw.iterative_scan`,
+  `vector` 0.8+) ; sinon `hnsw.ef_search` = `HNSW_EF_SEARCH_REPLI` et un avertissement (version de `vector` journalisée par
+  l'indexation au démarrage, lue à la première recherche).
+- `LLMClient.generer_flux` (adaptateur OpenAI par httpx, `stream: true`, modèle `MODELE_PRINCIPAL`, aucun outil) et
+  `usage` facultatif ; prompt versionné `app/prompts/reponse_v1.py` ; blocs de données par la seule fonction
+  `chat.blocs.blocs_de_donnees`.
+- Configuration : `MODELE_PRINCIPAL`, `RECHERCHE_CANDIDATS`, `RECHERCHE_PASSAGES_MAX`, `RRF_CONSTANTE`,
+  `PASSAGES_RETENUS`, `PASSAGE_PROMPT_LONGUEUR_MAX_CARACTERES`, `RECHERCHE_DELAI_SECONDES`,
+  `PREMIER_JETON_DELAI_SECONDES`, `LLM_DELAI_INACTIVITE_FLUX_SECONDES`, `HNSW_EF_SEARCH_REPLI`.
+- Contrat des événements : `backend/contrats/evenements-sse.schema.json` (voir `backend/contrats/README.md`).
+
+## Réécriture de la question avec le contexte de la Session (story 3.6)
+
+- Ordre des opérations de `POST /api/v1/sessions/{id}/messages` : validation d'entrée -> `ContexteSession` (construit UNE
+  fois par `sessions.service.construire_contexte` : les `CONTEXTE_MESSAGES_NOMBRE` (6) derniers messages `ok` de la
+  Session, chronologiques, `retiree`/`interrompue`/`erreur`/`en_generation` exclus AVANT de compter, requête bornée à la
+  Session et au propriétaire, `resume` vide jusqu'à la story 4.4) -> réécriture (si le contexte porte des messages) ->
+  création des deux messages en une transaction -> flux -> recherche -> génération.
+- Réécriture (remplacée par la classification de la story 5.1, voir plus bas) : `chat.service.analyser_question` (appel systématique ;
+  sans contexte la question d'origine sert de question de recherche) -> `chat.pipeline.classer` ->
+  `LLMClient.classer_question` (`MODELE_PETIT`, `LLM_DELAI_PETIT_SECONDES` = 15 s par appel, un nouvel essai, JSON
+  strict `{"question_autonome": string}`, prompt `reecriture_v1`, supprimé depuis, remplacé par `backend/app/prompts/classification_question_v1.py`, contexte et question dans des
+  blocs de données délimités par `chat.blocs.blocs_de_reecriture`). `chat.pipeline.valider_reecriture` (point d'accrochage
+  unique) : 1 à 500 caractères, non vide. Échec (sortie non conforme après le nouvel essai, délai, quota) :
+  `503 FOURNISSEUR_IA_INDISPONIBLE` en JSON AVANT le flux, aucun message écrit, jamais de repli sur la question d'origine.
+- `chat.pipeline.executer(..., question_autonome=...)` émet `etape` `analyse` en premier, cherche avec la question
+  autonome, génère avec la question d'origine et le contexte (bloc d'historique), et expose la question autonome au
+  `traceur` facultatif (`traceur.enregistrer("question_autonome", texte)`). La question enregistrée et affichée reste celle
+  de l'Étudiant. Les journaux ne contiennent jamais le texte de la question ni de la réécriture.
+- Configuration : `CONTEXTE_MESSAGES_NOMBRE` (6), `CONTEXTE_MESSAGE_PLAFOND_CARACTERES` (1500 : plafond d'un message
+  injecté dans un prompt). `REECRITURE_MARGE_SECONDES` (4 : plafond global = 2 x délai du petit modèle + marge). La route ne tient aucune connexion du pool pendant la réécriture et répond `409` à un rejeu avant d'appeler le petit modèle. Aucune migration ; le contrat SSE connaissait déjà `etape` `analyse`.
+
+## Notation des passages et décision cours / mixte / web (story 3.7, volet backend)
+
+- Migration `0012_decision_reponse.sql` (l'epic prévoyait `0011`, déjà prise) : `messages.decision` (`cours|mixte|web`) et
+  `messages.issue` (`ok|AUCUNE_SOURCE_FIABLE`), nulles pour les messages `utilisateur`, les messages existants et toute réponse
+  non finalisée `ok` ; le trigger de transitions de `0011` est remplacé (`CREATE OR REPLACE`) et `UPDATE (decision, issue)` est
+  accordé à `ragsco_app`. Jamais appliquée au Supabase réel par la session de développement.
+- `finaliser_message_assistant` écrit `decision` et `issue` avec le texte et le statut (valeurs de l'événement `fin`) ;
+  `GET /api/v1/sessions/{id}/messages` les renvoie (`null` pour une question, une réponse interrompue ou en erreur).
+- Port `Reranker` (`app/ports/reranker.py`) et adaptateur `RerankerPetitModele` : UN appel `LLMClient.noter_passages`
+  (`MODELE_PETIT`, 15 s, un nouvel essai ; JSON strict `{"notes": [{indice, note}]}`, prompt `app/prompts/notation_v1.py`,
+  passages en blocs de données par `chat.blocs.blocs_de_notation`). Note hors 0..3, indice inconnu ou dupliqué, passage
+  manquant = 0 ; sortie entièrement non conforme = 0 pour tous ; petit modèle indisponible = `erreur` `panne`
+  `FOURNISSEUR_IA_INDISPONIBLE`.
+- `chat.pipeline.executer` : 20 passages -> notes -> 5 passages au plus choisis par MMR (voir plus bas) -> `etape` `notation`
+  (`nb_passages`, `nb_documents` distincts) -> `decider(notes)` (fonction unique) -> `etape` `generation` (`decision`) ->
+  génération sur les passages retenus (`cours`, `mixte`) ou, pour `web` et pour « aucun passage », aucune génération :
+  `fin` `decision: web`, `issue: AUCUNE_SOURCE_FIABLE`, message `ok` vide. Le traceur facultatif reçoit `passages_fusion`,
+  `notes`, `passages_retenus`, `decision`, et `similarite_max` (similarité cosinus maximale question / passages de la recherche
+  vectorielle, `PassageTrouve.similarite_question`, `None` pour un passage du seul plein texte ; enregistrée, jamais un seuil).
+- Couverture par le cours (2026-11-24) : `chat.pipeline.classer` contre-vérifie une classification `hors_cadre` au niveau du refus
+  par `verifier_couverture` (mêmes étapes que la recherche et la notation, sans génération ni écriture, délai global
+  `COUVERTURE_DELAI_SECONDES`) ; au moins une note >= 1 ou panne : `ok`. Trace `couverture` (`PipelineReel.classer` transmet son
+  traceur). Détail : `docs/technique/garde-fous.md`.
+- Reranker croisé (*cross-encoder*, 2026-11-24), facultatif : port `Reclasseur` (`app/ports/reclasseur.py`, distinct du port
+  `Reranker` de notation), adaptateur `app/adapters/openrouter_reclasseur.py` (`POST {RERANKER_URL_BASE}/rerank` d'OpenRouter,
+  corps `{model, query, documents, top_n}`, tout statut 2xx accepté, clé `OPENROUTER_API_KEY` en en-tête seulement, adresse
+  `https://` exigée au démarrage quand il est actif), faux `app/adapters/simules/reclasseur.py`. Actif par défaut
+  (`mongodb/rerank-2.5-lite`) dès qu'une clé `OPENROUTER_API_KEY` est présente (`Settings.reranker_actif`) ;
+  `RERANKER_MODELE=aucun` pour le désactiver (vide = défaut, comme toute variable) ; modèle sans clé : inactif, un avertissement au démarrage, jamais de refus. Inactif :
+  aucun appel, tous les passages notés dans l'ordre RRF. Les tests le désactivent (`RERANKER_MODELE` vide dans `conftest.py`). Placé APRÈS l'écart des instructions
+  déguisées (story 5.9 : un passage écarté n'est jamais envoyé) et AVANT la notation : il reçoit la question de recherche
+  (réécrite) et les passages restants (au plus `RECHERCHE_PASSAGES_MAX`, texte plafonné à `NOTATION_PASSAGE_PLAFOND_CARACTERES`),
+  et n'en garde que `RERANKER_GARDES` dans l'ordre de son score continu ; le petit modèle note ensuite ces seuls passages (règle
+  cours / mixte / web, `decider`, MMR et prompts inchangés ; le départage à note égale du MMR suit l'ordre de la liste, donc celui
+  du reranker ; `rang` reste le rang RRF). Jamais bloquant : panne, délai (`RERANKER_DELAI_SECONDES`, aucun nouvel essai ; le
+  délai propre de l'adaptateur est inférieur d'une demi-seconde), 429, réponse illisible ou incohérente (indice hors plage ou en
+  double, score non numérique, liste vide ou incomplète) -> tous les passages restants sont notés dans l'ordre RRF. Journal : le
+  seul motif sûr de l'adaptateur (type d'erreur ou statut HTTP ; 401 et 403 en ERROR, clé erronée ou révoquée, le reste en
+  WARNING), jamais la question, un passage, la clé ni un détail d'exception. Traceur : `passages_fusion` reste la liste RRF
+  (après l'écart, AVANT le reclassement), `passages_reclasses` (identifiants dans l'ordre) seulement quand le reclassement a
+  servi, `reclassement` = `desactive`, `ok` ou `repli:<type d'erreur ou statut>`. L'évaluation réelle branche le reranker comme
+  `app.main`, et son modèle entre dans l'empreinte de configuration quand il est branché. Payant avec
+  `mongodb/rerank-2.5-lite` : environ 0,012 centime par question (une mesure, 2026-11-24) ; latence : 0,6 à 1,2 s pour 20 passages de
+  ~1200 caractères (une mesure ; borne : `RERANKER_DELAI_SECONDES`) ; le modèle est routé par OpenRouter vers son fournisseur
+  (MongoDB/Voyage AI) : la question réécrite et les passages y sont envoyés. Alternative possible : `nvidia/nemotron-3.5-rerank-8b:free`
+  (gratuit, mais limité en débit : 429 à chaque appel le 2026-11-24).
+- Règle de décision (`decider`, sur TOUTES les notes, pas seulement les retenus ; révisée le 2026-11-24) : au moins un passage
+  noté 3 -> `cours` ; aucun 3 mais au moins une note de 1 ou 2 -> `mixte` ; aucune note au-dessus de 0 -> `web`. Deux
+  passages notés 2 ne suffisent plus pour `cours` : c'étaient souvent les versions `texte` et `visuel` de la même page, et
+  le web n'était pas consulté alors que le cours ne contenait pas la réponse (Q014).
+- Sélection des passages retenus (`retenir_passages`, MMR, 2026-11-24) : candidats = notes > 0, au plus
+  `min(PASSAGES_RETENUS, 5)`. Score d'un candidat `i` = `λ · note_i / 3 − (1 − λ) · max ressemblance(i, j retenu)`, égalité :
+  note la plus haute puis rang RRF. Ressemblance : 1 pour deux passages de la même page (même Document, même page : les
+  versions `texte` et `visuel` comptent comme identiques), sinon la similarité cosinus fournie par le `Retriever` (champ
+  `PassageTrouve.similarites`), bornée à [0, 1], absente = 0. Trois phases : (a) MMR restreint aux passages notés 3 dont
+  la page n'est pas encore représentée (chaque page portant un 3 garde un passage, dans la limite des places) ; (b) MMR
+  restreint aux passages notés 2 ou plus d'une page pas encore représentée : aucune page n'est prise deux fois tant qu'une
+  autre page notée 2 ou plus reste disponible, quelle que soit la similarité cosinus entre pages voisines ; (c) MMR sur tous
+  les candidats restants, où le doublon d'une page retenue passe après une page nouvelle de même note. Les phases sont
+  fixes : `MMR_LAMBDA` ne fait qu'ordonner les candidats à l'intérieur de chaque phase ; `MMR_LAMBDA` = 1 : ordre d'avant
+  exactement (note décroissante, puis rang RRF, sans les phases). Les similarités sont calculées en base par l'adaptateur pgvector (`_SIMILARITES` : paires `1 - (a.embedding <=>
+  b.embedding)` des seuls passages renvoyés, n·(n−1)/2 paires pour n <= `RECHERCHE_PASSAGES_MAX`), dans la transaction de
+  recherche, sous un point de sauvegarde et un `statement_timeout` propre de 1,5 s (dernière requête de la transaction) : un échec donne des similarités vides (avertissement `Similarités des passages indisponibles` avec le seul
+  type d'erreur) et la sélection ne garde que la règle « même page ». Aucun vecteur ne quitte la base.
+- Configuration : `PASSAGES_RETENUS` (5), `MMR_LAMBDA` (0.7, entre 0 et 1, sinon démarrage refusé),
+  `NOTATION_MARGE_SECONDES` (4 : plafond global = 2 x `LLM_DELAI_PETIT_SECONDES` + marge),
+  `NOTATION_PASSAGE_PLAFOND_CARACTERES` (2000 depuis le 2026-11-25, égal au plafond de génération : avec 1200, 30 % des passages
+  étaient notés sans leur fin).
+
+## Vision au moment de la réponse (2026-11-22)
+
+- Quand des passages `visuel` sont retenus, l'image WebP de leur page (`documents/<id>/pages/<n>`, lue par le port
+  `FileStorage`) est jointe au message de génération, étiquetée « Image de la page du passage [n] » : le modèle lit lui-même
+  graphiques, schémas et tableaux au lieu de la seule description écrite à l'import. Citations et sources sont inchangées.
+- `chat.images_pages` : `choisir_pages` (passages `visuel` retenus, une image par page, dans l'ordre des passages,
+  `REPONSE_IMAGES_MAX` au plus, 3 par défaut, 0 désactive) et `charger_images` (en parallèle, délai global de 3 s, signature
+  WebP vérifiée). Une image absente, illisible ou en retard est ignorée : jamais de panne ni de retrait à cause d'elle.
+- Prompts : `reponse_v6` (cours seuls) et `reponse_v7` (cours et web) avec images ; `reponse_v5` et `reponse_v4` sans image.
+  Le contrôle du fondement reçoit exactement les mêmes images (`fondement_v4.SYSTEME_IMAGES`) ; sans image, ou pour le
+  nouvel essai sans image, `fondement_v4.SYSTEME` (`fondement_v1` à `fondement_v3`, versions précédentes, sont conservées
+  inchangées). Le traceur reçoit `images_jointes` (numéros des passages).
+
+## Citations et sources de la réponse (story 3.8, volet backend)
+
+- Migration `0013_sources_citees.sql` (l'epic prévoyait `0012`, déjà prise) : table `sources_citees` (`message_id` en
+  `ON DELETE CASCADE`, `passage_id` et `document_id` en `ON DELETE SET NULL`, unicité `(message_id, ordre)`, `type`
+  `cours|web|visuel`, intervalle d'Extrait `extrait_debut` / `extrait_fin`, jamais le texte), RLS « tout refuser », droits
+  `SELECT, INSERT` seulement pour `ragsco_app`. La suppression d'un Document n'est jamais bloquée (les références passent à
+  NULL, le nom du Document et la page restent figés). Jamais appliquée au Supabase réel par la session de développement.
+- Prompt `app/prompts/reponse_v2.py` (la v1 est conservée) : passages numérotés de 1 à N (N <= 5) ; chaque affirmation tirée
+  d'un passage porte `[n]` (`[1]`, `[2][3]`), jamais un numéro inexistant ni un nom de document, une page ou une URL.
+- `chat.citations` : extraction des marqueurs (`[1]`, `[1][2]`, `[1, 2]`, `[1,2]`, espaces variables, tous entiers de 1 à 99 ;
+  `[0]`, `[2024]`, `[9](url)`, `tab[1]` et ceux d'un code restent intacts), forme canonique `[1][3]` dans le texte enregistré,
+  retrait des marqueurs invalides (texte des réponses sans Source : tous retirés), Extrait de 400 caractères au
+  plus (limites de phrase, recouvrement lexical avec la question autonome, passage court pris entier). Le pipeline produit les
+  Sources (événement interne `citations`, traceur : `sources`) ; `chat.service` les écrit avec le texte, le statut, la
+  décision et l'issue dans UNE transaction (`sessions.service.finaliser_message(..., sources=...)`), puis émet `sources`
+  (`{message_id, cours, web: []}`, seulement s'il y a une Source) AVANT `fin`. Échec de la transaction : `erreur` `panne`
+  `SERVICE_INDISPONIBLE`, ni `sources` ni `fin`.
+- `SourceCitee` (`sessions.schemas`, définition unique) sert à `sources` et à `GET /sessions/{id}/messages` (champ `sources`
+  des réponses `ok`, triées par `ordre`, vide pour `retiree`). Les Extraits sont lus par `documents.service.lire_extraits`.
+
+## Complément web (story 3.11, volet backend)
+
+- Migration `0014_complement_web.sql` (l'epic prévoyait `0013`, déjà prise) : `messages.web_non_consulte` (booléen, faux par
+  défaut, écrit à la finalisation ; trigger de transitions mis à jour et `UPDATE (web_non_consulte)` accordé à `ragsco_app`),
+  `sources_citees.extrait_web` (400 caractères au plus), CHECK `messages_decision_issue_coherentes` recréé (couples `(cours, ok)`,
+  `(mixte, ok)`, `(web, ok)` [web avec résultats], `(web, AUCUNE_SOURCE_FIABLE)`), CHECK de cohérence par type (Source web :
+  titre, URL `http(s)`, domaine, ni passage ni Document ; cours et visuel : aucune URL). Jamais appliquée au Supabase réel par
+  la session de développement.
+- Ports `WebSearch` (`app/ports/web_search.py`) et `Redactor` (`app/ports/redactor.py`) ; adaptateur `app/adapters/tavily/`
+  (httpx, 8 s par appel, un nouvel essai, 5 résultats, URL absolue `http(s)` sans identifiants, domaine déduit de l'URL, extrait
+  de 400 caractères au plus, clé `TAVILY_API_KEY` dans l'en-tête seulement, jamais journalisée ; clé absente = indisponible) ;
+  `RedactorDeterministe` (e-mails, numéros français et internationaux, suites de chiffres groupées ou longues).
+- `chat.pipeline` : le web n'est consulté que pour `mixte` et `web`, après la notation, et jamais pour `cours`. La question de
+  recherche passe par le `Redactor` ; pour `mixte`, un contexte est ajouté après la requête rédigée, lui aussi passé par le
+  `Redactor`, pour donner le contexte du cours au service de recherche (Q086 : « famine » en ordonnancement, pas la famine
+  humanitaire). Ce contexte est fait d'au plus 3 mots-clés générés à l'import (`documents.mots_cles`, ordre stocké, non vides, un
+  mot-clé suspect au sens de `metadonnee_suspecte` écarté) du Document dominant des passages retenus (le plus fréquent, à égalité
+  celui du premier passage), joints par des espaces ; s'ils forment un motif suspect une fois joints, ils sont tous écartés. Les
+  mots-clés sont lus par `MotsClesDocumentsEnCache` (Documents actifs, 300 s, dernière valeur connue sur erreur, nouvel essai après
+  30 s en cas d'échec), port facultatif `PortsPipeline.lire_mots_cles` câblé par `main`, attente bornée à 1 s : le rafraîchissement
+  tourne dans une seule tâche de fond que ce délai n'annule pas, et une valeur expirée est servie pendant qu'il tourne. Port
+  absent, lecture en échec ou en retard, ou aucun mot-clé utilisable : repli sur la matière dominante des passages retenus (la plus
+  fréquente, à égalité celle du premier passage). Aucun contexte pour `web`. La requête rédigée est tronquée la première pour que le
+  contexte tienne entier dans les 400 caractères ; les mots-clés sont retirés depuis la fin jusqu'à ce que le reste tienne ; si
+  aucun ne tient ou si le `Redactor` échoue sur eux, repli sur la matière (mêmes règles), puis requête rédigée seule si la matière
+  ne tient pas ou si sa rédaction échoue. Un échec du `Redactor` sur la question n'envoie rien.
+  **Données transmises au fournisseur de recherche** : ces mots-clés sont générés par le petit modèle à partir du CONTENU des
+  Documents de cours ; envoyés (après le `Redactor`) au service de recherche web avec la requête, ils constituent une donnée qui
+  quitte le serveur vers ce fournisseur, au même titre que la matière : à reporter dans le registre des traitements et les notes
+  sur les sous-traitants. `etape` `{etape: "recherche", source: "web"}` signale la
+  consultation. Avec résultats :
+  prompt `reponse_v3` (la v2 reste pour les cours seuls), deux blocs de données distincts (passages numérotés de 1 à N, résultats
+  web de N+1 à N+M, sans URL), `fin` `mixte` / `ok` ou `web` / `ok`. `web` sans résultat : `AUCUNE_SOURCE_FIABLE`. Service
+  indisponible : `mixte` répond sur les cours seuls (`fin.web_non_consulte = true`, aucune erreur), `web` donne
+  `AUCUNE_SOURCE_FIABLE` avec `web_non_consulte = true`. Traceur : `requete_web` (la requête finale envoyée), `contexte_web` (`mots_cles` ou
+  `matiere`, absent sans contexte ajouté ; jamais de texte), `resultats_web`, `web_non_consulte`. Une Réponse `mixte` qui ne cite aucune Source de cours mais au moins une Source web est traitée comme `web` au
+  contrôle de sortie (contrôles déterministes seulement, trace `mixte_sans_cours`) ; sans aucune Source, elle est retirée.
+- Citations : le type d'une Source vient de l'origine du numéro (cours ou web), jamais du texte du modèle ; les lignes web portent
+  titre, URL, domaine et extrait figés (valeurs du service de recherche), écrites avec le message dans la même transaction. Une
+  URL écrite par le modèle reste du texte et ne crée aucune Source. `sources` sépare `cours` et `web` ; `GET …/messages` renvoie
+  `web_non_consulte` et les Sources web dans l'ordre.
+- Durcissement : requête web de 400 caractères au plus, `[n]` des textes web rendus inertes, hôte validé (IDNA, ni IP ni
+  `localhost`), `extrait_web_partiel` (extrait coupé par le serveur), trigger d'INSERT liant le type d'une Source à la décision.
+- Configuration : `TAVILY_API_KEY`, `TAVILY_URL_BASE`, `WEB_DELAI_SECONDES` (8), `WEB_MARGE_SECONDES` (4), `WEB_RESULTATS_MAX`
+  (5), `WEB_EXTRAIT_PLAFOND_CARACTERES` (400).
+
+## Copier, régénérer et évaluer (story 3.12, volet backend)
+
+- Migration `0015_actions_reponse.sql` (l'epic prévoyait `0014`, déjà prise ; jamais appliquée au Supabase réel par la session de
+  développement) : `messages.remplace_message_id` (vers `messages`, `ON DELETE SET NULL`), `masquee` (booléen, faux par défaut),
+  `evaluation` (`positive` ou `negative`, nulle par défaut) ; CHECK (lien, évaluation et masquage réservés aux réponses,
+  ni évaluation ni masquage pour une réponse `en_generation`, pas d'auto-remplacement) ; trigger de transitions remplacé :
+  évaluation d'une réponse finalisée non masquée, masquage d'une réponse seulement quand une réponse de remplacement de la même
+  question est finalisée (`ok`, `retiree`, `interrompue`) dans la même transaction, mise à NULL du lien par `ON DELETE SET NULL` ;
+  tout le reste reste refusé. `UPDATE (masquee, evaluation)` accordé à `ragsco_app` (jamais `remplace_message_id`).
+- `POST /api/v1/sessions/{session_id}/messages/{message_id}/regenerate` (Étudiant actif) : même flux SSE que l'envoi d'une question
+  (mêmes en-têtes, étapes, jetons, `sources`, `fin`). Autorisé pour la DERNIÈRE réponse de la Session, qu'elle soit `ok`, `retiree`,
+  `interrompue` ou `erreur`. Ordre : contrôles et contexte arrêté à la question régénérée (sans la réponse remplacée) en connexion
+  courte -> réécriture refaite (échec : `503 FOURNISSEUR_IA_INDISPONIBLE`, rien d'écrit) -> en UNE transaction (Session verrouillée,
+  contrôles refaits) création d'une NOUVELLE réponse `en_generation` liée par `remplace_message_id` et par `message_utilisateur_id`
+  à la même question, sans nouvelle ligne de question -> pipeline complet rejoué. À la finalisation (`ok`, `retiree`, `interrompue`,
+  y compris coupure du client et balayage des orphelins) la même transaction masque l'ancienne réponse (jamais supprimée, Sources
+  conservées) et appelle `sessions.service.invalider_resume` (point d'accroche sans effet avant la story 4.4) ; en `erreur`
+  l'ancienne reste visible. Une régénération n'est pas une question : aucun compteur (epic 6).
+- `PUT /api/v1/sessions/{session_id}/messages/{message_id}/evaluation` `{evaluation: "positive" | "negative" | null}` : idempotent,
+  `null` retire ; réponse `{id, evaluation}`. Valeur hors énumération ou champ absent ou en trop : `422 REQUETE_INVALIDE`.
+- `GET …/messages` ne renvoie plus les messages `masquee` et renvoie `evaluation`, `masquee` et `remplace_message_id`. L'évaluation
+  n'est lisible que par le propriétaire de la Session (aucune route d'administration ne la renvoie ni ne la compte).
+- Erreurs ajoutées à la table AD-29 : `404 MESSAGE_INTROUVABLE` (message inconnu, d'une autre Session, ou, pour l'évaluation, question
+  de l'Étudiant ; `SESSION_INTROUVABLE` reste prioritaire) et `409 REGENERATION_IMPOSSIBLE` (régénération : message qui n'est pas une
+  réponse, pas le dernier de la Session, `en_generation`, masqué ou déjà remplacé par une réponse `en_generation` ; évaluation :
+  réponse `en_generation` ou masquée, une réponse remplacée n'étant plus modifiable).
+
+## Document supprimé dans les sources (story 3.14)
+
+- Migration `0016_citations_document_supprime.sql` (jamais appliquée au Supabase réel par la session de développement) :
+  `GRANT UPDATE (passage_id, document_id)` sur `sources_citees` au rôle applicatif et trigger de non-réattribution (ces deux colonnes
+  ne peuvent que passer à NULL). `sessions.service.purger_citations_document` est appelée dans la transaction 2 de la suppression
+  d'un Document ; les Sources deviennent `etat = "document_supprime"` (sans extrait ni image) dès sa validation.
+
+## Résumé glissant d'une Session (stories 4.3 et 4.4, volet backend)
+
+- Migration `0018_resume_session.sql` (l'epic prévoyait `0016` ; jamais appliquée au Supabase réel par la session de développement) :
+  `sessions.resume`, `sessions.resume_jusqu_au_message_id` (borne, `ON DELETE SET NULL`), `sessions.version_resume` (0 par défaut) et
+  `messages.rang` (`GENERATED ALWAYS AS IDENTITY`, rempli pour les messages existants dans l'ordre chronologique), `GRANT UPDATE` des
+  trois colonnes de `sessions` au rôle applicatif. Le résumé n'est dans aucun schéma de réponse de l'API.
+- Après l'émission de `fin` d'une Réponse `ok`, `chat.service` lance en arrière-plan `sessions.service.planifier_resume` : dès que
+  `RESUME_SEUIL` (10) messages `ok` ne sont pas résumés, le petit modèle résume les plus anciens SAUF les `RESUME_FENETRE` (6) derniers
+  (30 au plus par appel, `RESUME_MESSAGE_TRONQUE` caractères chacun, marqueurs `[n]` retirés ; prompt `resume_v1`). Écriture : un seul
+  `UPDATE … WHERE id AND proprietaire_id AND version_resume = :v` ; toute sortie non conforme, délai ou quota arrête la tâche sans rien
+  écrire (journaux `resume_echec` / `resume_ignore`, sans texte). Aucune file : un résumé dû est rattrapé à la Réponse `ok` suivante.
+- Le `ContexteSession` porte `resume` (lu dans la même instruction SQL que les 6 derniers messages) ; il est injecté dans un bloc
+  délimité non fiable (plafond `RESUME_TAILLE_MAX`) pour la réécriture et la génération seulement, jamais au `Reranker`, à la
+  recherche web ni aux journaux. Règle de l'AD-16 : résumé jusqu'à la borne + 6 derniers messages (les messages entre les deux sont
+  repris au résumé suivant). `sessions.service.invalider_si_absorbe` (masquage d'un message `ok` de rang inférieur ou égal à la
+  borne, dans la même transaction) appelle `invalider_resume` : résumé et borne à NULL, version incrémentée ; le résumé est ensuite
+  recalculé depuis le début par lots de 30.
+- Configuration : `RESUME_SEUIL`, `RESUME_FENETRE`, `RESUME_TAILLE_MAX`, `RESUME_MESSAGES_PAR_APPEL`, `RESUME_MESSAGE_TRONQUE`.
+
+## Compteurs d'usage anonymes (story 6.1, volet backend)
+
+- Migration `0025_compteurs.sql` (l'epic prévoyait `0022`, prise ; **non appliquée au Supabase réel par la session de développement : à appliquer par l'utilisateur**) : `compteurs_agreges` (`jour_utc`, `type`, `matiere_id`, `document_id`, `n` ; UUID nul quand le type ne porte ni Matière ni Document ; aucune clé étrangère, aucune colonne vers un profil, une Session ou un message) et `compteurs_profil` (`profil_id`, `nb_questions` : total à vie, sans date, supprimé avec le compte). RLS « tout refuser », droits du rôle applicatif : SELECT, INSERT et UPDATE de la seule colonne du compteur, jamais DELETE.
+- Le module `admin` est l'unique écrivain de ces deux tables : `admin.service.enregistrer_evenement(unite_de_travail, type, matiere_id=None, document_id=None, profil_id=None)` (`INSERT … ON CONFLICT DO UPDATE SET n = n + 1`, dans la transaction reçue). Types fermés dans `app/modules/admin/evenements.py` (miroir du `CHECK`) : `question`, `question_matiere`, `document_cite`, `erreur`, `session_creee`. Compteurs append-only : jamais décrémentés, recalculés ni supprimés (la suppression d'une Session, de l'historique, d'un Document ou d'une Matière n'y touche pas).
+- Points d'insertion (documentés en tête de `admin/service.py`) : `sessions.service.enregistrer_question` (`question`, et `session_creee` si la Session n'avait aucune question, même transaction que la paire de messages ; rien sur refus, confirmation en attente, limite, régénération, rejeu ni « Renvoyer ») ; `chat.service.FluxReponse._tenter` (`question_matiere` par Matière distincte et `document_cite` par Document distinct, à la finalisation `ok` de la première Réponse `ok` d'une question, Sources de cours et de vision seulement, même transaction) ; `erreur` hors transaction métier (`chat.service.analyser_question` pour le `503` avant le flux, `FluxReponse` pour une panne), son échec est journalisé et ne change aucune réponse. `sessions.service.finaliser_message` renvoie une `Finalisation` (vraie si la Réponse est écrite) dont `premiere_reponse_ok` est calculé dans la même transaction.
+- Aucune route n'est ajoutée par cette story (le routeur `admin` est vide et non monté ; `openapi.json` et `schema.ts` inchangés). Vérification : `docker compose run --rm -T backend pytest -q tests/test_compteurs_usage.py`.

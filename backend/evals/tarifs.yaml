@@ -1,0 +1,22 @@
+# Tarifs de l'évaluation (story 7.4, étape manuelle M5) : à RENSEIGNER par Yvon d'après la grille tarifaire du fournisseur. Aucun tarif
+# n'est inventé ici : `executer --mode reel` refuse de démarrer tant qu'un tarif manque.
+# Une entrée par NOM DE MODÈLE réellement configuré (MODELE_PRINCIPAL, MODELE_PETIT, MODELE_JUGE si le juge est utilisé,
+# EMBEDDING_MODELE, p. ex. text-embedding-3-small), en USD par million de jetons. Exemple de forme (valeurs à remplacer) :
+#   modeles:
+#     nom-du-modele:
+#       entree_par_million_usd: 0.0
+#       sortie_par_million_usd: 0.0
+# Renseigné le 2026-11-25 d'après la liste publique d'OpenRouter (https://openrouter.ai/api/v1/models) : à relire par Yvon (M5).
+modeles:
+  openai/gpt-6-luna:  # MODELE_PRINCIPAL et MODELE_PETIT
+    entree_par_million_usd: 0.1
+    sortie_par_million_usd: 0.5
+  openai/text-embedding-3-small:  # EMBEDDING_MODELE
+    entree_par_million_usd: 0.02
+    sortie_par_million_usd: 0.0
+  mistralai/mistral-small-2603:  # juge (evals.modele_juge) : autre famille que le modèle évalué et que l'auteur des questions
+    entree_par_million_usd: 0.15
+    sortie_par_million_usd: 0.6
+recherche_web:
+  # Facultatif : coût d'un appel Tavily (USD). Nul : le nombre d'appels est compté, pas de coût ajouté.
+  par_appel_usd: null

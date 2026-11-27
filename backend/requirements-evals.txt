@@ -1,0 +1,5 @@
+# Dépendances de l'évaluation locale (epic 7) : `python -m evals ...` et les suites de tests, hors image Render.
+# `requirements.txt` fournit déjà pypdf, psycopg, pydantic, pyyaml et httpx ; pytest y figure aussi (section « Tests »).
+# Story 7.7 : le juge est maison (httpx, déjà dans requirements.txt) ; DeepEval n'est pas installé (compatibilité Python 3.14 non vérifiée).
+-r requirements.txt
+pytest==9.2.0

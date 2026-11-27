@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+**/__pycache__/
+*.pyc
+.git
+node_modules
+frontend
+_bmad
+_bmad-output

@@ -1,0 +1,430 @@
+{
+  "$defs": {
+    "ErreurEvenement": {
+      "additionalProperties": false,
+      "description": "`erreur` : `panne` (question conservée, « Renvoyer ») ou `refus` (epic 5) ; `retry_after` en secondes.",
+      "properties": {
+        "code": {
+          "enum": [
+            "FOURNISSEUR_IA_INDISPONIBLE",
+            "RECHERCHE_INDISPONIBLE",
+            "SESSION_SUPPRIMEE",
+            "SERVICE_INDISPONIBLE",
+            "COMPTE_DESACTIVE",
+            "CONNEXION_EXPIREE",
+            "ERREUR_INTERNE",
+            "REFUS_GARDE_FOU",
+            "PII_CONFIRMATION_REQUISE",
+            "RATE_LIMITED"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "retry_after": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After"
+        },
+        "type": {
+          "enum": [
+            "refus",
+            "panne"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "code"
+      ],
+      "title": "ErreurEvenement",
+      "type": "object"
+    },
+    "EtapeEvenement": {
+      "additionalProperties": false,
+      "description": "`etape` : progression de la recherche ; `nb_documents` (recherche : Documents interrogeables ; notation : Documents\ndistincts des passages retenus), `nb_passages` (notation : passages retenus, 3.7) et `decision` (génération) sont\nfacultatifs selon l'étape.\n\nStory 3.11 : `source` (facultatif) vaut `web` pour l'étape `recherche` qui signale la CONSULTATION WEB (décision `mixte` ou\n`web`, après la notation) ; absent, il s'agit de la recherche dans les cours. L'étape garde le nom `recherche` (AD-29 :\naucune nouvelle étape) : un client qui ignore `source` affiche une recherche ordinaire, jamais une erreur.\n\n`reprise` (avec `decision`) : la Réponse affichée a été jugée non soutenue et va être régénérée une fois. Le client efface le\ntexte et les Sources reçus ; les `jeton` suivants forment la nouvelle Réponse.",
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "enum": [
+                "cours",
+                "mixte",
+                "web"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision"
+        },
+        "etape": {
+          "enum": [
+            "analyse",
+            "recherche",
+            "notation",
+            "generation",
+            "verification",
+            "reprise"
+          ],
+          "title": "Etape",
+          "type": "string"
+        },
+        "nb_documents": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nb Documents"
+        },
+        "nb_passages": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nb Passages"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "const": "web",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        }
+      },
+      "required": [
+        "etape"
+      ],
+      "title": "EtapeEvenement",
+      "type": "object"
+    },
+    "FinEvenement": {
+      "additionalProperties": false,
+      "description": "`fin` : dernier événement d'une réponse réussie. `decision` : `cours` (réponse sur les cours), `mixte` (cours et\ncomplément web, ou cours seuls si le web n'a pas pu être consulté) ou `web` (aucun cours ne suffit : `issue` = `ok`\nquand la réponse repose sur des résultats web, `AUCUNE_SOURCE_FIABLE` sans résultat ou si le web est indisponible,\naucune génération, message vide). `web_non_consulte` (story 3.11) : vrai quand le complément web était nécessaire\n(`mixte` ou `web`) mais n'a pas pu être consulté (délai ou erreur du service de recherche). Le schéma accepte\n`decision` nul (compatibilité) mais le pipeline ne l'émet plus depuis la story 3.7.",
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "enum": [
+                "cours",
+                "mixte",
+                "web"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decision"
+        },
+        "issue": {
+          "enum": [
+            "ok",
+            "AUCUNE_SOURCE_FIABLE"
+          ],
+          "title": "Issue",
+          "type": "string"
+        },
+        "message_id": {
+          "format": "uuid",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "statut": {
+          "enum": [
+            "ok",
+            "retiree"
+          ],
+          "title": "Statut",
+          "type": "string"
+        },
+        "sujet_sensible": {
+          "title": "Sujet Sensible",
+          "type": "boolean"
+        },
+        "web_non_consulte": {
+          "title": "Web Non Consulte",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "message_id",
+        "statut",
+        "decision",
+        "issue",
+        "web_non_consulte",
+        "sujet_sensible"
+      ],
+      "title": "FinEvenement",
+      "type": "object"
+    },
+    "JetonEvenement": {
+      "additionalProperties": false,
+      "description": "`jeton` : un fragment du texte de la réponse.",
+      "properties": {
+        "texte": {
+          "title": "Texte",
+          "type": "string"
+        }
+      },
+      "required": [
+        "texte"
+      ],
+      "title": "JetonEvenement",
+      "type": "object"
+    },
+    "RetraitEvenement": {
+      "additionalProperties": false,
+      "description": "`retrait` : la réponse affichée est retirée (contrôle de sortie, epic 5).",
+      "properties": {
+        "message_id": {
+          "format": "uuid",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "motif": {
+          "enum": [
+            "sources_insuffisantes",
+            "verification_indisponible",
+            "contenu_non_conforme",
+            "reponse_trop_longue"
+          ],
+          "title": "Motif",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "motif"
+      ],
+      "title": "RetraitEvenement",
+      "type": "object"
+    },
+    "SourceCitee": {
+      "additionalProperties": false,
+      "description": "Source citée par une réponse (AD-30) : UNE définition, utilisée par l'événement SSE `sources` (via\n`chat.schemas`) et par `GET /sessions/{id}/messages` ; le type TypeScript est généré depuis l'OpenAPI.\n\n`titre` est le nom du Document figé à l'écriture, `matiere` est lu à l'affichage, `extrait` est lu dans le passage\npar `documents.service` à partir de l'intervalle stocké (400 caractères au plus ; absent si le passage est\nintrouvable). Toute valeur textuelle est une DONNÉE (échappée côté client). `description_page` (story 3.10) est la description\ngénérée de la page citée (passage `visuel` hors quarantaine de la tentative courante, 400 caractères au plus) ;\n`image_disponible` ne lit jamais le Storage.\n\nSource web (story 3.11, `type = 'web'`) : `titre`, `url` (absolue `http(s)`), `domaine` et `extrait_web` (400 caractères\nau plus) sont les valeurs du service de recherche, FIGÉES à l'écriture, jamais relues depuis le web ni issues du texte du\nmodèle ; `extrait` (nul), `image_disponible` (faux), `description_page` (nul), `matiere` (nul) et `page_ou_section` (nul)\nne s'appliquent pas ; `partiel` est vrai quand `extrait_web` a été coupé par le serveur (colonne `extrait_web_partiel`). Pour une Source de\ncours ou de vision, `url`, `domaine` et `extrait_web` sont nuls.",
+      "properties": {
+        "description_page": {
+          "anyOf": [
+            {
+              "maxLength": 400,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description Page"
+        },
+        "domaine": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Domaine"
+        },
+        "etat": {
+          "default": "disponible",
+          "enum": [
+            "disponible",
+            "document_supprime"
+          ],
+          "title": "Etat",
+          "type": "string"
+        },
+        "extrait": {
+          "anyOf": [
+            {
+              "maxLength": 400,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extrait"
+        },
+        "extrait_web": {
+          "anyOf": [
+            {
+              "maxLength": 400,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extrait Web"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "image_disponible": {
+          "default": false,
+          "title": "Image Disponible",
+          "type": "boolean"
+        },
+        "matiere": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matiere"
+        },
+        "ordre": {
+          "title": "Ordre",
+          "type": "integer"
+        },
+        "page_ou_section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Ou Section"
+        },
+        "partiel": {
+          "default": false,
+          "title": "Partiel",
+          "type": "boolean"
+        },
+        "titre": {
+          "title": "Titre",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "cours",
+            "web",
+            "visuel"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "id",
+        "ordre",
+        "type",
+        "titre"
+      ],
+      "title": "SourceCitee",
+      "type": "object"
+    },
+    "SourcesEvenement": {
+      "additionalProperties": false,
+      "description": "`sources` : Sources citées de la réponse, SÉPARÉES : `cours` (types `cours` et `visuel`) puis `web` (type `web`, story\n3.11), émis AVANT `fin` quand au moins une Source est citée. Chaque `SourceCitee` est celle de\n`GET /sessions/{id}/messages`.",
+      "properties": {
+        "cours": {
+          "items": {
+            "$ref": "#/$defs/SourceCitee"
+          },
+          "title": "Cours",
+          "type": "array"
+        },
+        "message_id": {
+          "format": "uuid",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "web": {
+          "items": {
+            "$ref": "#/$defs/SourceCitee"
+          },
+          "title": "Web",
+          "type": "array"
+        }
+      },
+      "required": [
+        "message_id",
+        "cours",
+        "web"
+      ],
+      "title": "SourcesEvenement",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Charges utiles (champ `data:` JSON) des six événements du flux POST /api/v1/sessions/{session_id}/messages ; `evenements` associe le nom de l'événement (champ `event:`) à son schéma. Contrat AD-29, version 1.",
+  "evenements": {
+    "erreur": {
+      "$ref": "#/$defs/ErreurEvenement"
+    },
+    "etape": {
+      "$ref": "#/$defs/EtapeEvenement"
+    },
+    "fin": {
+      "$ref": "#/$defs/FinEvenement"
+    },
+    "jeton": {
+      "$ref": "#/$defs/JetonEvenement"
+    },
+    "retrait": {
+      "$ref": "#/$defs/RetraitEvenement"
+    },
+    "sources": {
+      "$ref": "#/$defs/SourcesEvenement"
+    }
+  },
+  "title": "Événements SSE de Ragsco",
+  "x-version-contrat": "1"
+}

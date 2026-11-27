@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 -70 1600 1220" width="1600" height="1220" role="img" aria-labelledby="carte-titre" xmlns="http://www.w3.org/2000/svg"><style>
+.eti{font:600 13px 'JetBrains Mono','Cascadia Mono',Consolas,ui-monospace,monospace;letter-spacing:.1em}
+.t{font:600 14px 'Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif;fill:#e6ebf2}
+.d{font:400 12px 'Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif;fill:#aab4c3}
+.n{font:600 12px Consolas,ui-monospace,monospace}
+.leg{font:500 12px 'Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif}
+.titre{font:700 30px 'Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif;fill:#e6ebf2;letter-spacing:.02em}
+</style><rect x="0" y="-70" width="1600" height="1220" fill="#0d1117"/><text x="30" y="-22" class="titre">LA CARTE DE RAGSCO</text>
+<title id="carte-titre">Carte de l'architecture IA de Ragsco</title>
+<defs>
+<marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#c9d1dc"/></marker>
+<marker id="flr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ef5b5b"/></marker>
+<marker id="flj" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e3c341"/></marker>
+<marker id="flc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#38b7d8"/></marker>
+</defs>
+<circle cx="600" cy="38" r="9" fill="#e6ebf2"/><path d="M584 66 q16 -22 32 0 z" fill="#e6ebf2"/>
+<text x="640" y="50" class="leg" fill="#e6ebf2" text-anchor="start">Question de l&#x27;étudiant</text>
+<path d="M600 72 V98" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<rect x="1300" y="24" width="180" height="40" rx="20" fill="#f08a3c" fill-opacity="0.12" stroke="#f08a3c"/>
+<text x="1390" y="49" class="leg" fill="#f3d2b8" text-anchor="middle">Réponse citée ou retirée</text>
+<path d="M1390 100 V68" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<rect x="30" y="100" width="340" height="230" rx="10" fill="#ef5b5b" fill-opacity="0.07" stroke="#ef5b5b" stroke-width="1.6"/>
+<text x="46" y="126" class="eti" fill="#ef5b5b">TESTS D&#x27;ATTAQUE</text>
+<rect x="42" y="129" width="316" height="40" rx="6" fill="#ef5b5b" fill-opacity="0.08" stroke="#ef5b5b" stroke-opacity="0.35"/>
+<text x="54" y="146" class="t">85 attaques rejouées</text>
+<text x="54" y="162" class="d">injection, fuite du prompt, hors cadre</text>
+<rect x="42" y="175" width="316" height="40" rx="6" fill="#ef5b5b" fill-opacity="0.08" stroke="#ef5b5b" stroke-opacity="0.35"/>
+<text x="54" y="192" class="t">Jeton canari</text>
+<text x="54" y="208" class="d">trahit toute fuite du prompt système</text>
+<rect x="42" y="221" width="316" height="40" rx="6" fill="#ef5b5b" fill-opacity="0.08" stroke="#ef5b5b" stroke-opacity="0.35"/>
+<text x="54" y="238" class="t">Contenus = données</text>
+<text x="54" y="254" class="d">passages et web encadrés, jamais des ordres</text>
+<rect x="42" y="267" width="316" height="40" rx="6" fill="#ef5b5b" fill-opacity="0.08" stroke="#ef5b5b" stroke-opacity="0.35"/>
+<text x="54" y="284" class="t">Passages suspects</text>
+<text x="54" y="300" class="d">mis en quarantaine dès l&#x27;import</text>
+<rect x="410" y="100" width="380" height="230" rx="10" fill="#e0569f" fill-opacity="0.07" stroke="#e0569f" stroke-width="1.6"/>
+<text x="426" y="126" class="eti" fill="#e0569f">ENTRÉE ET GARDE-FOUS</text>
+<rect x="422" y="129" width="356" height="40" rx="6" fill="#e0569f" fill-opacity="0.08" stroke="#e0569f" stroke-opacity="0.35"/>
+<text x="434" y="146" class="t">Connexion GitHub</text>
+<text x="434" y="162" class="d">compte étudiant ; l&#x27;admin ne pose pas de question</text>
+<rect x="422" y="175" width="356" height="40" rx="6" fill="#e0569f" fill-opacity="0.08" stroke="#e0569f" stroke-opacity="0.35"/>
+<text x="434" y="192" class="t">Limites de débit</text>
+<text x="434" y="208" class="d">requêtes par IP et par minute, hachées avec sel</text>
+<rect x="422" y="221" width="356" height="40" rx="6" fill="#e0569f" fill-opacity="0.08" stroke="#e0569f" stroke-opacity="0.35"/>
+<text x="434" y="238" class="t">Classification</text>
+<text x="434" y="254" class="d">petit modèle : ok ou injection</text>
+<rect x="422" y="267" width="356" height="40" rx="6" fill="#e0569f" fill-opacity="0.08" stroke="#e0569f" stroke-opacity="0.35"/>
+<text x="434" y="284" class="t">Réécriture</text>
+<text x="434" y="300" class="d">question + messages récents + résumé de session</text>
+<rect x="830" y="100" width="340" height="230" rx="10" fill="#9b6cf0" fill-opacity="0.07" stroke="#9b6cf0" stroke-width="1.6"/>
+<text x="846" y="126" class="eti" fill="#9b6cf0">GÉNÉRATION</text>
+<rect x="842" y="129" width="316" height="40" rx="6" fill="#9b6cf0" fill-opacity="0.08" stroke="#9b6cf0" stroke-opacity="0.35"/>
+<text x="854" y="146" class="t">GPT-6 Luna, en flux</text>
+<text x="854" y="162" class="d">jetons envoyés au navigateur (SSE)</text>
+<rect x="842" y="175" width="316" height="40" rx="6" fill="#9b6cf0" fill-opacity="0.08" stroke="#9b6cf0" stroke-opacity="0.35"/>
+<text x="854" y="192" class="t">Prompts versionnés</text>
+<text x="854" y="208" class="d">reponse_v5 cours seuls · reponse_v4 + web</text>
+<rect x="842" y="221" width="316" height="40" rx="6" fill="#9b6cf0" fill-opacity="0.08" stroke="#9b6cf0" stroke-opacity="0.35"/>
+<text x="854" y="238" class="t">Citations [n]</text>
+<text x="854" y="254" class="d">chaque affirmation renvoie à un passage</text>
+<rect x="842" y="267" width="316" height="40" rx="6" fill="#9b6cf0" fill-opacity="0.08" stroke="#9b6cf0" stroke-opacity="0.35"/>
+<text x="854" y="284" class="t">Contexte borné</text>
+<text x="854" y="300" class="d">≤ 2 000 caractères par passage</text>
+<rect x="1210" y="100" width="360" height="230" rx="10" fill="#f08a3c" fill-opacity="0.07" stroke="#f08a3c" stroke-width="1.6"/>
+<text x="1226" y="126" class="eti" fill="#f08a3c">CONTRÔLES DE SORTIE</text>
+<rect x="1222" y="129" width="336" height="40" rx="6" fill="#f08a3c" fill-opacity="0.08" stroke="#f08a3c" stroke-opacity="0.35"/>
+<text x="1234" y="146" class="t">1 · Déterministes</text>
+<text x="1234" y="162" class="d">fuite du canari, séparation, anti-recopie 50 %</text>
+<rect x="1222" y="175" width="336" height="40" rx="6" fill="#f08a3c" fill-opacity="0.08" stroke="#f08a3c" stroke-opacity="0.35"/>
+<text x="1234" y="192" class="t">2 · Sources</text>
+<text x="1234" y="208" class="d">au moins une source du cours citée</text>
+<rect x="1222" y="221" width="336" height="40" rx="6" fill="#f08a3c" fill-opacity="0.08" stroke="#f08a3c" stroke-opacity="0.35"/>
+<text x="1234" y="238" class="t">3 · Fondement</text>
+<text x="1234" y="254" class="d">petit modèle relit la réponse, échec fermé</text>
+<rect x="1222" y="267" width="336" height="40" rx="6" fill="#f08a3c" fill-opacity="0.08" stroke="#f08a3c" stroke-opacity="0.35"/>
+<text x="1234" y="284" class="t">Issue</text>
+<text x="1234" y="300" class="d">réponse affichée ou « Réponse retirée »</text>
+<rect x="30" y="390" width="340" height="270" rx="10" fill="#e3c341" fill-opacity="0.07" stroke="#e3c341" stroke-width="1.6"/>
+<text x="46" y="416" class="eti" fill="#e3c341">VALIDATION HUMAINE · ADMIN</text>
+<rect x="42" y="425" width="316" height="46" rx="6" fill="#e3c341" fill-opacity="0.08" stroke="#e3c341" stroke-opacity="0.35"/>
+<text x="54" y="442" class="t">Import des cours</text>
+<text x="54" y="458" class="d">PDF, 300 pages max, progression page à page</text>
+<rect x="42" y="477" width="316" height="46" rx="6" fill="#e3c341" fill-opacity="0.08" stroke="#e3c341" stroke-opacity="0.35"/>
+<text x="54" y="494" class="t">Quarantaine</text>
+<text x="54" y="510" class="d">autoriser ou retirer chaque passage suspect</text>
+<rect x="42" y="529" width="316" height="46" rx="6" fill="#e3c341" fill-opacity="0.08" stroke="#e3c341" stroke-opacity="0.35"/>
+<text x="54" y="546" class="t">Contenu suspect</text>
+<text x="54" y="562" class="d">document signalé dans la liste</text>
+<rect x="42" y="581" width="316" height="46" rx="6" fill="#e3c341" fill-opacity="0.08" stroke="#e3c341" stroke-opacity="0.35"/>
+<text x="54" y="598" class="t">Réindexation</text>
+<text x="54" y="614" class="d">relance la vision et la classification</text>
+<rect x="410" y="390" width="380" height="270" rx="10" fill="#4c93f5" fill-opacity="0.07" stroke="#4c93f5" stroke-width="1.6"/>
+<text x="426" y="416" class="eti" fill="#4c93f5">ENTONNOIR DE RECHERCHE</text>
+<path d="M430.0 425 H770.0 L746.0 471 H454.0 Z" fill="#4c93f5" fill-opacity="0.10" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="453" class="t" text-anchor="middle">Vecteurs + plein texte français</text>
+<path d="M454.0 475 H746.0 L722.0 521 H478.0 Z" fill="#4c93f5" fill-opacity="0.16" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="503" class="t" text-anchor="middle">Fusion RRF · 20 passages</text>
+<path d="M478.0 525 H722.0 L698.0 571 H502.0 Z" fill="#4c93f5" fill-opacity="0.22" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="553" class="t" text-anchor="middle">Notation de 0 à 3</text>
+<path d="M502.0 575 H698.0 L674.0 621 H526.0 Z" fill="#4c93f5" fill-opacity="0.28" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="603" class="t" text-anchor="middle">5 retenus, note &gt; 0</text>
+<text x="600" y="640" class="leg" fill="#aab4c3" text-anchor="middle">pgvector cosinus (HNSW) + websearch_to_tsquery</text>
+<rect x="830" y="390" width="340" height="270" rx="10" fill="#2bb3a0" fill-opacity="0.07" stroke="#2bb3a0" stroke-width="1.6"/>
+<text x="846" y="416" class="eti" fill="#2bb3a0">DÉCISION ET WEB</text>
+<rect x="868" y="430" width="82" height="32" rx="16" fill="#2bb3a0" fill-opacity="0.35" stroke="#2bb3a0"/>
+<text x="909" y="451" class="t" text-anchor="middle">cours</text>
+<rect x="968" y="430" width="82" height="32" rx="16" fill="#2bb3a0" fill-opacity="0.25" stroke="#2bb3a0"/>
+<text x="1009" y="451" class="t" text-anchor="middle">mixte</text>
+<rect x="1068" y="430" width="82" height="32" rx="16" fill="#2bb3a0" fill-opacity="0.15" stroke="#2bb3a0"/>
+<text x="1109" y="451" class="t" text-anchor="middle">web</text>
+<rect x="842" y="488" width="316" height="44" rx="6" fill="#2bb3a0" fill-opacity="0.08" stroke="#2bb3a0" stroke-opacity="0.35"/>
+<text x="854" y="505" class="t">Règle « cours »</text>
+<text x="854" y="521" class="d">une note 3, ou au moins deux notes ≥ 2</text>
+<rect x="842" y="538" width="316" height="44" rx="6" fill="#2bb3a0" fill-opacity="0.08" stroke="#2bb3a0" stroke-opacity="0.35"/>
+<text x="854" y="555" class="t">Mixte ou web</text>
+<text x="854" y="571" class="d">recherche Tavily, extraits ≤ 400 caractères</text>
+<rect x="842" y="588" width="316" height="44" rx="6" fill="#2bb3a0" fill-opacity="0.08" stroke="#2bb3a0" stroke-opacity="0.35"/>
+<text x="854" y="605" class="t">Transparence</text>
+<text x="854" y="621" class="d">« D&#x27;après le web » quand le cours manque</text>
+<rect x="1210" y="390" width="360" height="270" rx="10" fill="#38b7d8" fill-opacity="0.07" stroke="#38b7d8" stroke-width="1.6"/>
+<text x="1226" y="416" class="eti" fill="#38b7d8">ÉVALUATION</text>
+<rect x="1222" y="425" width="336" height="46" rx="6" fill="#38b7d8" fill-opacity="0.08" stroke="#38b7d8" stroke-opacity="0.35"/>
+<text x="1234" y="442" class="t">60 questions de référence</text>
+<text x="1234" y="458" class="d">cours, mixtes, visuelles, hors cours</text>
+<rect x="1222" y="477" width="336" height="46" rx="6" fill="#38b7d8" fill-opacity="0.08" stroke="#38b7d8" stroke-opacity="0.35"/>
+<text x="1234" y="494" class="t">Mesures</text>
+<text x="1234" y="510" class="d">récupération, décision, fidélité, garde-fous</text>
+<rect x="1222" y="529" width="336" height="46" rx="6" fill="#38b7d8" fill-opacity="0.08" stroke="#38b7d8" stroke-opacity="0.35"/>
+<text x="1234" y="546" class="t">Juge LLM</text>
+<text x="1234" y="562" class="d">fidélité ≥ 0,8 · accord de relecture ≥ 0,85</text>
+<rect x="1222" y="581" width="336" height="46" rx="6" fill="#38b7d8" fill-opacity="0.08" stroke="#38b7d8" stroke-opacity="0.35"/>
+<text x="1234" y="598" class="t">Latence, coût, charge</text>
+<text x="1234" y="614" class="d">tarifs.yaml · rapports datés</text>
+<rect x="30" y="730" width="220" height="280" rx="10" fill="#55b56a" fill-opacity="0.07" stroke="#55b56a" stroke-width="1.6"/>
+<text x="46" y="756" class="eti" fill="#55b56a">SOURCES</text>
+<rect x="42" y="771" width="196" height="50" rx="6" fill="#55b56a" fill-opacity="0.08" stroke="#55b56a" stroke-opacity="0.35"/>
+<text x="54" y="788" class="t">PDF de cours</text>
+<text x="54" y="804" class="d">seul format en v1</text>
+<rect x="42" y="827" width="196" height="50" rx="6" fill="#55b56a" fill-opacity="0.08" stroke="#55b56a" stroke-opacity="0.35"/>
+<text x="54" y="844" class="t">Texte natif</text>
+<text x="54" y="860" class="d">les extraits citables</text>
+<rect x="42" y="883" width="196" height="50" rx="6" fill="#55b56a" fill-opacity="0.08" stroke="#55b56a" stroke-opacity="0.35"/>
+<text x="54" y="900" class="t">Pages en image</text>
+<text x="54" y="916" class="d">schémas, scans</text>
+<rect x="290" y="730" width="760" height="280" rx="10" fill="#55b56a" fill-opacity="0.07" stroke="#55b56a" stroke-width="1.6"/>
+<text x="306" y="756" class="eti" fill="#55b56a">INGESTION</text>
+<rect x="306" y="770" width="230" height="98" rx="8" fill="#55b56a" fill-opacity="0.09" stroke="#55b56a" stroke-opacity="0.4"/>
+<circle cx="326" cy="792" r="11" fill="none" stroke="#55b56a"/>
+<text x="326" y="796" class="n" text-anchor="middle" fill="#55b56a">1</text>
+<text x="346" y="797" class="t">Rendu page à page</text>
+<text x="320" y="828" class="d">pypdfium2, une page en mémoire</text>
+<text x="320" y="848" class="d">texte natif extrait</text>
+<rect x="551" y="770" width="230" height="98" rx="8" fill="#55b56a" fill-opacity="0.09" stroke="#55b56a" stroke-opacity="0.4"/>
+<circle cx="571" cy="792" r="11" fill="none" stroke="#55b56a"/>
+<text x="571" y="796" class="n" text-anchor="middle" fill="#55b56a">2</text>
+<text x="591" y="797" class="t">Vision</text>
+<text x="565" y="828" class="d">description générée de chaque page</text>
+<text x="565" y="848" class="d">gpt-4.1-mini</text>
+<rect x="796" y="770" width="230" height="98" rx="8" fill="#55b56a" fill-opacity="0.09" stroke="#55b56a" stroke-opacity="0.4"/>
+<circle cx="816" cy="792" r="11" fill="none" stroke="#55b56a"/>
+<text x="816" y="796" class="n" text-anchor="middle" fill="#55b56a">3</text>
+<text x="836" y="797" class="t">Découpage</text>
+<text x="810" y="828" class="d">≈ 500 jetons, recouvrement 50</text>
+<text x="810" y="848" class="d">modalité texte ou visuel</text>
+<rect x="306" y="882" width="230" height="98" rx="8" fill="#55b56a" fill-opacity="0.09" stroke="#55b56a" stroke-opacity="0.4"/>
+<circle cx="326" cy="904" r="11" fill="none" stroke="#55b56a"/>
+<text x="326" y="908" class="n" text-anchor="middle" fill="#55b56a">4</text>
+<text x="346" y="909" class="t">Classification</text>
+<text x="320" y="940" class="d">petit modèle : ok ou injection</text>
+<text x="320" y="960" class="d">suspect → quarantaine</text>
+<rect x="551" y="882" width="230" height="98" rx="8" fill="#55b56a" fill-opacity="0.09" stroke="#55b56a" stroke-opacity="0.4"/>
+<circle cx="571" cy="904" r="11" fill="none" stroke="#55b56a"/>
+<text x="571" y="908" class="n" text-anchor="middle" fill="#55b56a">5</text>
+<text x="591" y="909" class="t">Embeddings</text>
+<text x="565" y="940" class="d">text-embedding-3-small</text>
+<text x="565" y="960" class="d">1 536 dimensions</text>
+<text x="918" y="920" class="leg" fill="#aab4c3" text-anchor="middle">Parser avec la structure.</text>
+<text x="918" y="942" class="leg" fill="#aab4c3" text-anchor="middle">Décrire chaque page.</text>
+<text x="918" y="964" class="leg" fill="#aab4c3" text-anchor="middle">Classer avant d&#x27;indexer.</text>
+<path d="M536 819 H551" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<path d="M781 819 H796" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<path d="M911 868 V875 H421 V879" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<path d="M536 931 H551" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<rect x="1090" y="730" width="480" height="280" rx="10" fill="#b28cf2" fill-opacity="0.07" stroke="#b28cf2" stroke-width="1.6"/>
+<text x="1106" y="756" class="eti" fill="#b28cf2">SUPABASE</text>
+<rect x="1106" y="770" width="216" height="82" rx="8" fill="#b28cf2" fill-opacity="0.09" stroke="#b28cf2" stroke-opacity="0.4"/>
+<text x="1120" y="802" class="t">pgvector</text>
+<text x="1120" y="826" class="d">index HNSW, distance cosinus</text>
+<rect x="1334" y="770" width="216" height="82" rx="8" fill="#b28cf2" fill-opacity="0.09" stroke="#b28cf2" stroke-opacity="0.4"/>
+<text x="1348" y="802" class="t">Plein texte</text>
+<text x="1348" y="826" class="d">dictionnaire french</text>
+<rect x="1106" y="866" width="216" height="82" rx="8" fill="#b28cf2" fill-opacity="0.09" stroke="#b28cf2" stroke-opacity="0.4"/>
+<text x="1120" y="898" class="t">Postgres</text>
+<text x="1120" y="922" class="d">sessions, messages, documents</text>
+<rect x="1334" y="866" width="216" height="82" rx="8" fill="#b28cf2" fill-opacity="0.09" stroke="#b28cf2" stroke-opacity="0.4"/>
+<text x="1348" y="898" class="t">Storage</text>
+<text x="1348" y="922" class="d">PDF d&#x27;origine, pages affichées</text>
+<text x="1330" y="990" class="leg" fill="#aab4c3" text-anchor="middle">Auth GitHub · rôle applicatif ragsco_app</text>
+<path d="M600 330 V386" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<text x="612" y="362" class="leg" fill="#aab4c3" text-anchor="start">requête réécrite</text>
+<path d="M790 525 H826" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<path d="M1000 390 V334" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<text x="1012" y="366" class="leg" fill="#aab4c3" text-anchor="start">5 passages + web éventuel</text>
+<path d="M1170 215 H1206" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<path d="M250 870 H286" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<path d="M1050 870 H1086" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<path d="M1150 730 V694 H700 V664" fill="none" stroke="#c9d1dc" stroke-width="1.8" marker-end="url(#fl)"/>
+<text x="925" y="688" class="leg" fill="#aab4c3" text-anchor="middle">recherche dans les passages indexés</text>
+<path d="M370 215 H406" fill="none" stroke="#ef5b5b" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#flr)"/>
+<path d="M200 330 V386" fill="none" stroke="#ef5b5b" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#flr)"/>
+<text x="212" y="362" class="leg" fill="#ef5b5b" text-anchor="start">règles de quarantaine</text>
+<path d="M420 730 V700 H200 V664" fill="none" stroke="#e3c341" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#flj)"/>
+<text x="300" y="694" class="leg" fill="#e3c341" text-anchor="middle">passages suspects</text>
+<path d="M1390 390 V334" fill="none" stroke="#38b7d8" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#flc)"/>
+<text x="1402" y="366" class="leg" fill="#38b7d8" text-anchor="start">rejeu et mesure</text>
+<path d="M1210 560 H1174" fill="none" stroke="#38b7d8" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#flc)"/>
+<rect x="30" y="1040" width="1540" height="86" rx="10" fill="#8b95a5" fill-opacity="0.08" stroke="#8b95a5" stroke-opacity="0.6"/>
+<text x="46" y="1066" class="eti" fill="#c3cad6">MODÈLES DERRIÈRE DES PORTS (LLMClient · Embedder) ET EXPLOITATION</text>
+<text x="46" y="1092" class="t">GPT-6 Luna</text>
+<text x="46" y="1110" class="d">réponses et petit modèle</text>
+<text x="300" y="1092" class="t">gpt-4.1-mini</text>
+<text x="300" y="1110" class="d">vision à l&#x27;import</text>
+<text x="554" y="1092" class="t">text-embedding-3-small</text>
+<text x="554" y="1110" class="d">embeddings, 1 536 dim.</text>
+<text x="808" y="1092" class="t">OpenRouter en dev</text>
+<text x="808" y="1110" class="d">OpenAI direct en production</text>
+<text x="1062" y="1092" class="t">Vercel · Render</text>
+<text x="1062" y="1110" class="d">front Next.js · API FastAPI</text>
+<text x="1316" y="1092" class="t">Journaux JSON</text>
+<text x="1316" y="1110" class="d">request_id, sonde /health</text>
+</svg>

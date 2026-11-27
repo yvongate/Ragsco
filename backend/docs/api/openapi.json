@@ -1,0 +1,4566 @@
+{
+  "components": {
+    "schemas": {
+      "AccesEntree": {
+        "additionalProperties": false,
+        "description": "Corps du PUT .../acces : le booléen `actif` est le seul champ accepté (jamais l'identifiant, qui vient du chemin).",
+        "properties": {
+          "actif": {
+            "title": "Actif",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actif"
+        ],
+        "title": "AccesEntree",
+        "type": "object"
+      },
+      "AutresGardeFous": {
+        "properties": {
+          "limite_ip": {
+            "title": "Limite Ip",
+            "type": "integer"
+          },
+          "pii_detectee": {
+            "title": "Pii Detectee",
+            "type": "integer"
+          },
+          "source_ecartee": {
+            "title": "Source Ecartee",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pii_detectee",
+          "source_ecartee",
+          "limite_ip"
+        ],
+        "title": "AutresGardeFous",
+        "type": "object"
+      },
+      "BlocGardeFous": {
+        "description": "Total de la période pour un bloc ; `hausse` est évaluée indépendamment de la période (7 derniers jours contre les 30\njours précédents). `rapport` (entier, arrondi à l'inférieur) n'existe que pour une hausse dont la moyenne n'est pas nulle.",
+        "properties": {
+          "cle": {
+            "enum": [
+              "demandes_refusees",
+              "tentatives_injection",
+              "reponses_retirees",
+              "depassements_limite_minute"
+            ],
+            "title": "Cle",
+            "type": "string"
+          },
+          "hausse": {
+            "title": "Hausse",
+            "type": "boolean"
+          },
+          "rapport": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rapport"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cle",
+          "total",
+          "hausse",
+          "rapport"
+        ],
+        "title": "BlocGardeFous",
+        "type": "object"
+      },
+      "CompteListe": {
+        "description": "Page de la liste des comptes ; `next_cursor` est nul à la dernière page.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CompteReponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "CompteListe",
+        "type": "object"
+      },
+      "CompteReponse": {
+        "properties": {
+          "actif": {
+            "title": "Actif",
+            "type": "boolean"
+          },
+          "derniere_connexion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derniere Connexion"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "est_administrateur": {
+            "title": "Est Administrateur",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nb_questions": {
+            "title": "Nb Questions",
+            "type": "integer"
+          },
+          "nom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nom"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "nom",
+          "actif",
+          "derniere_connexion",
+          "nb_questions",
+          "est_administrateur"
+        ],
+        "title": "CompteReponse",
+        "type": "object"
+      },
+      "CompteursDocuments": {
+        "description": "`total = indexes + en_cours + en_attente + en_echec` (Documents `actif`).",
+        "properties": {
+          "en_attente": {
+            "title": "En Attente",
+            "type": "integer"
+          },
+          "en_cours": {
+            "title": "En Cours",
+            "type": "integer"
+          },
+          "en_echec": {
+            "title": "En Echec",
+            "type": "integer"
+          },
+          "indexes": {
+            "title": "Indexes",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "indexes",
+          "en_cours",
+          "en_attente",
+          "en_echec"
+        ],
+        "title": "CompteursDocuments",
+        "type": "object"
+      },
+      "CompteursEtudiants": {
+        "properties": {
+          "desactives": {
+            "title": "Desactives",
+            "type": "integer"
+          },
+          "inscrits": {
+            "title": "Inscrits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inscrits",
+          "desactives"
+        ],
+        "title": "CompteursEtudiants",
+        "type": "object"
+      },
+      "CompteursQuestions": {
+        "properties": {
+          "sept_jours": {
+            "title": "Sept Jours",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "trente_jours": {
+            "title": "Trente Jours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "sept_jours",
+          "trente_jours"
+        ],
+        "title": "CompteursQuestions",
+        "type": "object"
+      },
+      "DocumentCite": {
+        "properties": {
+          "citations": {
+            "title": "Citations",
+            "type": "integer"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "matiere": {
+            "title": "Matiere",
+            "type": "string"
+          },
+          "nom": {
+            "title": "Nom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "nom",
+          "matiere",
+          "citations"
+        ],
+        "title": "DocumentCite",
+        "type": "object"
+      },
+      "DocumentDetail": {
+        "description": "Fiche complète d'un Document (story 2.7a).",
+        "properties": {
+          "categorie": {
+            "enum": [
+              "cours",
+              "td",
+              "tp",
+              "examen",
+              "ancien_sujet",
+              "support_complementaire"
+            ],
+            "title": "Categorie",
+            "type": "string"
+          },
+          "code_erreur": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Erreur"
+          },
+          "contenu_suspect": {
+            "title": "Contenu Suspect",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fin_le": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fin Le"
+          },
+          "format": {
+            "const": "pdf",
+            "title": "Format",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "importe_le": {
+            "format": "date-time",
+            "title": "Importe Le",
+            "type": "string"
+          },
+          "matiere": {
+            "title": "Matiere",
+            "type": "string"
+          },
+          "matiere_id": {
+            "format": "uuid",
+            "title": "Matiere Id",
+            "type": "string"
+          },
+          "nb_pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nb Pages"
+          },
+          "nb_passages_en_quarantaine": {
+            "title": "Nb Passages En Quarantaine",
+            "type": "integer"
+          },
+          "nom": {
+            "title": "Nom",
+            "type": "string"
+          },
+          "progression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progression"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statut": {
+            "enum": [
+              "en_attente",
+              "en_cours",
+              "termine",
+              "echec"
+            ],
+            "title": "Statut",
+            "type": "string"
+          },
+          "taille_octets": {
+            "title": "Taille Octets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "nom",
+          "format",
+          "taille_octets",
+          "matiere",
+          "categorie",
+          "description",
+          "importe_le",
+          "contenu_suspect",
+          "statut",
+          "progression",
+          "code_erreur",
+          "nb_pages",
+          "matiere_id",
+          "fin_le",
+          "nb_passages_en_quarantaine"
+        ],
+        "title": "DocumentDetail",
+        "type": "object"
+      },
+      "DocumentJamaisCite": {
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "matiere": {
+            "title": "Matiere",
+            "type": "string"
+          },
+          "nom": {
+            "title": "Nom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "nom",
+          "matiere"
+        ],
+        "title": "DocumentJamaisCite",
+        "type": "object"
+      },
+      "DocumentListe": {
+        "description": "Page de la liste des Documents ; `next_cursor` est nul à la dernière page.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentReponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "DocumentListe",
+        "type": "object"
+      },
+      "DocumentRecent": {
+        "properties": {
+          "date": {
+            "format": "date-time",
+            "title": "Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nom": {
+            "title": "Nom",
+            "type": "string"
+          },
+          "statut": {
+            "enum": [
+              "en_attente",
+              "en_cours",
+              "termine",
+              "echec"
+            ],
+            "title": "Statut",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nom",
+          "statut",
+          "date"
+        ],
+        "title": "DocumentRecent",
+        "type": "object"
+      },
+      "DocumentReponse": {
+        "properties": {
+          "categorie": {
+            "enum": [
+              "cours",
+              "td",
+              "tp",
+              "examen",
+              "ancien_sujet",
+              "support_complementaire"
+            ],
+            "title": "Categorie",
+            "type": "string"
+          },
+          "code_erreur": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Erreur"
+          },
+          "contenu_suspect": {
+            "title": "Contenu Suspect",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "format": {
+            "const": "pdf",
+            "title": "Format",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "importe_le": {
+            "format": "date-time",
+            "title": "Importe Le",
+            "type": "string"
+          },
+          "matiere": {
+            "title": "Matiere",
+            "type": "string"
+          },
+          "nom": {
+            "title": "Nom",
+            "type": "string"
+          },
+          "progression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progression"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statut": {
+            "enum": [
+              "en_attente",
+              "en_cours",
+              "termine",
+              "echec"
+            ],
+            "title": "Statut",
+            "type": "string"
+          },
+          "taille_octets": {
+            "title": "Taille Octets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "nom",
+          "format",
+          "taille_octets",
+          "matiere",
+          "categorie",
+          "description",
+          "importe_le",
+          "contenu_suspect",
+          "statut",
+          "progression",
+          "code_erreur"
+        ],
+        "title": "DocumentReponse",
+        "type": "object"
+      },
+      "ErreurReponse": {
+        "description": "Corps de TOUTE réponse d'erreur HTTP (AD-29) : `{code, message, retry_after?, details?}` plus `request_id`. Le texte affiché vient du\nfrontend, indexé par `code` ; `message` est une description technique courte.",
+        "properties": {
+          "code": {
+            "description": "Code stable (table `docs/api/erreurs.md`)",
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Complément facultatif (par exemple `document_id` d'un doublon)",
+            "title": "Details"
+          },
+          "message": {
+            "description": "Description technique courte, jamais affichée telle quelle",
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Identifiant de requête (aussi en-tête `X-Request-ID`)",
+            "title": "Request Id"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Secondes à attendre avant de réessayer (aussi en-tête `Retry-After`)",
+            "title": "Retry After"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErreurReponse",
+        "type": "object"
+      },
+      "EvaluationEntree": {
+        "additionalProperties": false,
+        "description": "Corps de `PUT /sessions/{id}/messages/{message_id}/evaluation` : `evaluation` est OBLIGATOIRE (`null` retire\nl'évaluation) ; toute autre valeur, tout champ en trop ou l'absence du champ donne `422 REQUETE_INVALIDE`.",
+        "properties": {
+          "evaluation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "positive",
+                  "negative"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation"
+          }
+        },
+        "required": [
+          "evaluation"
+        ],
+        "title": "EvaluationEntree",
+        "type": "object"
+      },
+      "EvaluationReponse": {
+        "properties": {
+          "evaluation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "positive",
+                  "negative"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "evaluation"
+        ],
+        "title": "EvaluationReponse",
+        "type": "object"
+      },
+      "GardeFous": {
+        "description": "Déclenchements agrégés d'une période de 7 ou 30 jours UTC. `donnees_suffisantes` faux : le service est trop récent\n(le client affiche « Pas assez de données pour afficher ce graphique. »), les totaux restent exacts.",
+        "properties": {
+          "autres": {
+            "$ref": "#/components/schemas/AutresGardeFous"
+          },
+          "blocs": {
+            "items": {
+              "$ref": "#/components/schemas/BlocGardeFous"
+            },
+            "title": "Blocs",
+            "type": "array"
+          },
+          "donnees_suffisantes": {
+            "title": "Donnees Suffisantes",
+            "type": "boolean"
+          },
+          "motifs_retrait": {
+            "$ref": "#/components/schemas/MotifsRetrait"
+          }
+        },
+        "required": [
+          "donnees_suffisantes",
+          "blocs",
+          "motifs_retrait",
+          "autres"
+        ],
+        "title": "GardeFous",
+        "type": "object"
+      },
+      "HistoriqueSupprimeReponse": {
+        "description": "Réponse de `DELETE /me/sessions` (story 4.8) : nombre de Sessions supprimées (0 si l'historique était vide).",
+        "properties": {
+          "supprimees": {
+            "title": "Supprimees",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "supprimees"
+        ],
+        "title": "HistoriqueSupprimeReponse",
+        "type": "object"
+      },
+      "MatiereInterrogee": {
+        "properties": {
+          "matiere_id": {
+            "format": "uuid",
+            "title": "Matiere Id",
+            "type": "string"
+          },
+          "nom": {
+            "title": "Nom",
+            "type": "string"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matiere_id",
+          "nom",
+          "questions"
+        ],
+        "title": "MatiereInterrogee",
+        "type": "object"
+      },
+      "MatiereReponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nb_documents": {
+            "title": "Nb Documents",
+            "type": "integer"
+          },
+          "nom": {
+            "title": "Nom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nom",
+          "nb_documents"
+        ],
+        "title": "MatiereReponse",
+        "type": "object"
+      },
+      "MessageReponse": {
+        "properties": {
+          "contenu": {
+            "title": "Contenu",
+            "type": "string"
+          },
+          "cree_le": {
+            "format": "date-time",
+            "title": "Cree Le",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cours",
+                  "mixte",
+                  "web"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "positive",
+                  "negative"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "AUCUNE_SOURCE_FIABLE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
+          "masquee": {
+            "default": false,
+            "title": "Masquee",
+            "type": "boolean"
+          },
+          "motif_retrait": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sources_insuffisantes",
+                  "verification_indisponible",
+                  "contenu_non_conforme",
+                  "reponse_trop_longue"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motif Retrait"
+          },
+          "remplace_message_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remplace Message Id"
+          },
+          "role": {
+            "enum": [
+              "utilisateur",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCitee"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "statut": {
+            "enum": [
+              "ok",
+              "retiree",
+              "interrompue",
+              "erreur"
+            ],
+            "title": "Statut",
+            "type": "string"
+          },
+          "sujet_sensible": {
+            "default": false,
+            "title": "Sujet Sensible",
+            "type": "boolean"
+          },
+          "web_non_consulte": {
+            "default": false,
+            "title": "Web Non Consulte",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "contenu",
+          "statut",
+          "cree_le"
+        ],
+        "title": "MessageReponse",
+        "type": "object"
+      },
+      "MessagesReponse": {
+        "description": "Page de la conversation (story 4.2) : `items` chronologiques ; `next_cursor` (opaque) désigne la page des messages\nplus anciens, nul s'il n'y en a plus.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MessageReponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MessagesReponse",
+        "type": "object"
+      },
+      "ModeAffichageEntree": {
+        "additionalProperties": false,
+        "description": "Corps du PATCH /me : le mode d'affichage est le seul champ accepté.",
+        "properties": {
+          "mode_affichage": {
+            "enum": [
+              "clair",
+              "sombre",
+              "systeme"
+            ],
+            "title": "Mode Affichage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode_affichage"
+        ],
+        "title": "ModeAffichageEntree",
+        "type": "object"
+      },
+      "ModificationDocument": {
+        "additionalProperties": false,
+        "description": "Corps de `PATCH /admin/documents/{id}` : un ou plusieurs champs modifiables parmi quatre.\n\nTout autre champ (`hash_sha256`, `format`, `etat`, …) est refusé (`extra=\"forbid\"`) ; `nom`, `matiere` et\n`categorie` n'acceptent pas `null` ; `description` nulle ou vide efface la description. `matiere` est un\nNOM : la Matière existante (casse et accents ignorés) ou créée, comme à l'import.",
+        "properties": {
+          "categorie": {
+            "enum": [
+              "cours",
+              "td",
+              "tp",
+              "examen",
+              "ancien_sujet",
+              "support_complementaire"
+            ],
+            "title": "Categorie",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "matiere": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Matiere",
+            "type": "string"
+          },
+          "nom": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Nom",
+            "type": "string"
+          }
+        },
+        "title": "ModificationDocument",
+        "type": "object"
+      },
+      "MotifsRetrait": {
+        "properties": {
+          "contenu_non_conforme": {
+            "title": "Contenu Non Conforme",
+            "type": "integer"
+          },
+          "reponse_trop_longue": {
+            "title": "Reponse Trop Longue",
+            "type": "integer"
+          },
+          "sources_insuffisantes": {
+            "title": "Sources Insuffisantes",
+            "type": "integer"
+          },
+          "verification_indisponible": {
+            "title": "Verification Indisponible",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sources_insuffisantes",
+          "verification_indisponible",
+          "contenu_non_conforme",
+          "reponse_trop_longue"
+        ],
+        "title": "MotifsRetrait",
+        "type": "object"
+      },
+      "PassageEnQuarantaine": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nature": {
+            "enum": [
+              "texte",
+              "visuel"
+            ],
+            "title": "Nature",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "texte": {
+            "title": "Texte",
+            "type": "string"
+          },
+          "tronque": {
+            "title": "Tronque",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "page",
+          "section",
+          "nature",
+          "texte",
+          "tronque"
+        ],
+        "title": "PassageEnQuarantaine",
+        "type": "object"
+      },
+      "PassagesEnQuarantaine": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PassageEnQuarantaine"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PassagesEnQuarantaine",
+        "type": "object"
+      },
+      "PointJour": {
+        "description": "Un jour UTC (`AAAA-MM-JJ`) et son nombre.",
+        "properties": {
+          "jour": {
+            "format": "date",
+            "title": "Jour",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jour",
+          "n"
+        ],
+        "title": "PointJour",
+        "type": "object"
+      },
+      "ProfilReponse": {
+        "properties": {
+          "actif": {
+            "title": "Actif",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "information_vue": {
+            "title": "Information Vue",
+            "type": "boolean"
+          },
+          "mode_affichage": {
+            "enum": [
+              "clair",
+              "sombre",
+              "systeme"
+            ],
+            "title": "Mode Affichage",
+            "type": "string"
+          },
+          "nom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nom"
+          },
+          "role": {
+            "enum": [
+              "etudiant",
+              "administrateur"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "nom",
+          "actif",
+          "role",
+          "mode_affichage",
+          "information_vue"
+        ],
+        "title": "ProfilReponse",
+        "type": "object"
+      },
+      "Progression": {
+        "description": "Avancement d'une indexation `en_cours` ; `pages_total` est nul tant que le PDF n'est pas lu.",
+        "properties": {
+          "pages_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages Total"
+          },
+          "pages_traitees": {
+            "title": "Pages Traitees",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pages_total",
+          "pages_traitees"
+        ],
+        "title": "Progression",
+        "type": "object"
+      },
+      "QuestionEntree": {
+        "additionalProperties": false,
+        "description": "Corps de `POST /sessions/{id}/messages`. La longueur est validée par `sessions.service`\n(`QUESTION_TROP_LONGUE` est un code distinct de `REQUETE_INVALIDE`).",
+        "properties": {
+          "client_message_id": {
+            "format": "uuid",
+            "title": "Client Message Id",
+            "type": "string"
+          },
+          "contenu": {
+            "title": "Contenu",
+            "type": "string"
+          },
+          "pii_confirmee": {
+            "default": false,
+            "title": "Pii Confirmee",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "client_message_id",
+          "contenu"
+        ],
+        "title": "QuestionEntree",
+        "type": "object"
+      },
+      "RenommageEntree": {
+        "additionalProperties": false,
+        "description": "Corps de `PATCH /sessions/{id}` : le titre est le seul champ ; la normalisation et les bornes (1 à 80 caractères) sont\nvalidées par `sessions.service` (`details.champ = \"titre\"`).",
+        "properties": {
+          "titre": {
+            "maxLength": 500,
+            "title": "Titre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "titre"
+        ],
+        "title": "RenommageEntree",
+        "type": "object"
+      },
+      "RenommageMatiere": {
+        "additionalProperties": false,
+        "description": "Corps de `PATCH /admin/matieres/{id}` : le nouveau nom, rien d'autre.",
+        "properties": {
+          "nom": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Nom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nom"
+        ],
+        "title": "RenommageMatiere",
+        "type": "object"
+      },
+      "SessionReponse": {
+        "properties": {
+          "cree_le": {
+            "format": "date-time",
+            "title": "Cree Le",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "titre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titre"
+          }
+        },
+        "required": [
+          "id",
+          "titre",
+          "cree_le"
+        ],
+        "title": "SessionReponse",
+        "type": "object"
+      },
+      "SessionResume": {
+        "description": "Ligne de la liste de la barre latérale ; `titre` est une DONNÉE (échappée à l'affichage), nul par défense.",
+        "properties": {
+          "cree_le": {
+            "format": "date-time",
+            "title": "Cree Le",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "maj_le": {
+            "format": "date-time",
+            "title": "Maj Le",
+            "type": "string"
+          },
+          "titre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titre"
+          }
+        },
+        "required": [
+          "id",
+          "titre",
+          "cree_le",
+          "maj_le"
+        ],
+        "title": "SessionResume",
+        "type": "object"
+      },
+      "SessionsReponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionResume"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "SessionsReponse",
+        "type": "object"
+      },
+      "SourceCitee": {
+        "additionalProperties": false,
+        "description": "Source citée par une réponse (AD-30) : UNE définition, utilisée par l'événement SSE `sources` (via\n`chat.schemas`) et par `GET /sessions/{id}/messages` ; le type TypeScript est généré depuis l'OpenAPI.\n\n`titre` est le nom du Document figé à l'écriture, `matiere` est lu à l'affichage, `extrait` est lu dans le passage\npar `documents.service` à partir de l'intervalle stocké (400 caractères au plus ; absent si le passage est\nintrouvable). Toute valeur textuelle est une DONNÉE (échappée côté client). `description_page` (story 3.10) est la description\ngénérée de la page citée (passage `visuel` hors quarantaine de la tentative courante, 400 caractères au plus) ;\n`image_disponible` ne lit jamais le Storage.\n\nSource web (story 3.11, `type = 'web'`) : `titre`, `url` (absolue `http(s)`), `domaine` et `extrait_web` (400 caractères\nau plus) sont les valeurs du service de recherche, FIGÉES à l'écriture, jamais relues depuis le web ni issues du texte du\nmodèle ; `extrait` (nul), `image_disponible` (faux), `description_page` (nul), `matiere` (nul) et `page_ou_section` (nul)\nne s'appliquent pas ; `partiel` est vrai quand `extrait_web` a été coupé par le serveur (colonne `extrait_web_partiel`). Pour une Source de\ncours ou de vision, `url`, `domaine` et `extrait_web` sont nuls.",
+        "properties": {
+          "description_page": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Page"
+          },
+          "domaine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domaine"
+          },
+          "etat": {
+            "default": "disponible",
+            "enum": [
+              "disponible",
+              "document_supprime"
+            ],
+            "title": "Etat",
+            "type": "string"
+          },
+          "extrait": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extrait"
+          },
+          "extrait_web": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extrait Web"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "image_disponible": {
+            "default": false,
+            "title": "Image Disponible",
+            "type": "boolean"
+          },
+          "matiere": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matiere"
+          },
+          "ordre": {
+            "title": "Ordre",
+            "type": "integer"
+          },
+          "page_ou_section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Ou Section"
+          },
+          "partiel": {
+            "default": false,
+            "title": "Partiel",
+            "type": "boolean"
+          },
+          "titre": {
+            "title": "Titre",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "cours",
+              "web",
+              "visuel"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "ordre",
+          "type",
+          "titre"
+        ],
+        "title": "SourceCitee",
+        "type": "object"
+      },
+      "Statistiques": {
+        "description": "Statistiques agrégées d'une période de 7 ou 30 jours UTC (aujourd'hui compris). `donnees_suffisantes` faux : séries et\nclassements vides (le client affiche « Pas assez de données pour afficher ce graphique. »).",
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentCite"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "documents_jamais_cites": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentJamaisCite"
+            },
+            "title": "Documents Jamais Cites",
+            "type": "array"
+          },
+          "donnees_suffisantes": {
+            "title": "Donnees Suffisantes",
+            "type": "boolean"
+          },
+          "matieres": {
+            "items": {
+              "$ref": "#/components/schemas/MatiereInterrogee"
+            },
+            "title": "Matieres",
+            "type": "array"
+          },
+          "serie_erreurs": {
+            "items": {
+              "$ref": "#/components/schemas/PointJour"
+            },
+            "title": "Serie Erreurs",
+            "type": "array"
+          },
+          "serie_questions": {
+            "items": {
+              "$ref": "#/components/schemas/PointJour"
+            },
+            "title": "Serie Questions",
+            "type": "array"
+          },
+          "totaux": {
+            "$ref": "#/components/schemas/TotauxStatistiques"
+          }
+        },
+        "required": [
+          "donnees_suffisantes",
+          "matieres",
+          "documents",
+          "documents_jamais_cites",
+          "serie_questions",
+          "serie_erreurs",
+          "totaux"
+        ],
+        "title": "Statistiques",
+        "type": "object"
+      },
+      "TableauDeBord": {
+        "properties": {
+          "documents": {
+            "$ref": "#/components/schemas/CompteursDocuments"
+          },
+          "documents_recents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRecent"
+            },
+            "title": "Documents Recents",
+            "type": "array"
+          },
+          "etudiants": {
+            "$ref": "#/components/schemas/CompteursEtudiants"
+          },
+          "questions": {
+            "$ref": "#/components/schemas/CompteursQuestions"
+          },
+          "serie_questions": {
+            "items": {
+              "$ref": "#/components/schemas/PointJour"
+            },
+            "title": "Serie Questions",
+            "type": "array"
+          },
+          "sessions_creees": {
+            "title": "Sessions Creees",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "documents",
+          "etudiants",
+          "sessions_creees",
+          "questions",
+          "serie_questions",
+          "documents_recents"
+        ],
+        "title": "TableauDeBord",
+        "type": "object"
+      },
+      "TotauxStatistiques": {
+        "properties": {
+          "erreurs": {
+            "title": "Erreurs",
+            "type": "integer"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "questions",
+          "erreurs"
+        ],
+        "title": "TotauxStatistiques",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Ragsco API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/admin/acces": {
+      "get": {
+        "description": "Garde d'accès de l'espace d'administration : 204 pour l'Administrateur seulement.",
+        "operationId": "verifier_acces_administrateur_api_v1_admin_acces_get",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur) ou COMPTE_DESACTIVE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Vérifier l'accès à l'espace d'administration",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/documents": {
+      "get": {
+        "description": "Liste paginée par curseur (20 par page) des Documents, hors suppression en cours.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "lister_documents_api_v1_admin_documents_get",
+        "parameters": [
+          {
+            "description": "Clé de tri (défaut : importe_le)",
+            "in": "query",
+            "name": "tri",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "nom",
+                    "matiere",
+                    "importe_le",
+                    "statut"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clé de tri (défaut : importe_le)",
+              "title": "Tri"
+            }
+          },
+          {
+            "description": "Sens du tri (défaut : desc pour importe_le, asc sinon)",
+            "in": "query",
+            "name": "sens",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sens du tri (défaut : desc pour importe_le, asc sinon)",
+              "title": "Sens"
+            }
+          },
+          {
+            "description": "Recherche sur le nom du Document et de la Matière",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Recherche sur le nom du Document et de la Matière",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Curseur opaque",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Curseur opaque",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentListe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : `tri`, `sens`, `q` ou `cursor` invalide"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Lister les Documents",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "Importe un PDF (`multipart/form-data`) : dépôt privé puis Document `en_attente`.\n\nLa réponse `201` ne change pas : l'indexation démarre en arrière-plan une fois la réponse envoyée.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "importer_document_api_v1_admin_documents_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "categorie": {
+                    "enum": [
+                      "cours",
+                      "td",
+                      "tp",
+                      "examen",
+                      "ancien_sujet",
+                      "support_complementaire"
+                    ],
+                    "type": "string"
+                  },
+                  "description": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "fichier": {
+                    "description": "PDF, 25 Mo au plus",
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "matiere": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "nom": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fichier",
+                  "nom",
+                  "matiere",
+                  "categorie"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "DOUBLON : même SHA-256 ; `details.document_id` désigne le Document existant"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "FICHIER_TROP_VOLUMINEUX : plus de 25 Mo"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "FORMAT_NON_PRIS_EN_CHARGE : signature différente de %PDF- (ou fichier vide) ; `details.format_detecte` vaut `docx` ou `pptx` pour un fichier Word ou PowerPoint valide"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "FICHIER_REFUSE (extension et signature incohérentes, ou archive hors bornes) ou REQUETE_INVALIDE (champs invalides)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (Storage ou base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Importer un Document PDF",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/documents/{document_id}": {
+      "delete": {
+        "description": "Supprime définitivement un Document, quel que soit son statut (idempotent tant que la suppression dure).\n\n`204` dès que les transactions 1 (`suppression_en_cours`) et 2 (passages et indexation) ont réussi : le\nDocument disparaît de la liste et son détail répond `404`. La purge de Storage (`documents/<id>/`) et la\nsuppression de la ligne s'achèvent en arrière-plan, réessayées par le balayage en cas d'échec. La\nsuppression gagne sur une indexation en cours.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "supprimer_document_api_v1_admin_documents__document_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "DOCUMENT_INTROUVABLE : identifiant inconnu (ou déjà supprimé)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Supprimer un Document",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "Fiche complète d'un Document : format, taille, pages, Matière, indexation, `contenu_suspect`, quarantaine.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "detail_document_api_v1_admin_documents__document_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "DOCUMENT_INTROUVABLE : Document inexistant ou non actif"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Lire le détail d'un Document",
+        "tags": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "description": "Modifie nom, Matière (existante ou créée), Catégorie ou description ; aucune réindexation, aucun fichier\nni passage touché ; possible pendant une indexation.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "modifier_document_api_v1_admin_documents__document_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModificationDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "DOCUMENT_INTROUVABLE : Document inexistant ou non actif"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : champ inconnu ou interdit (`hash_sha256`, `format`, `etat`, …), valeur invalide, corps vide ou `null` pour `nom`, `matiere`, `categorie`, sans écriture"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Modifier un Document",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/documents/{document_id}/indexation": {
+      "post": {
+        "description": "Relance l'indexation d'un Document en `echec` ou `termine` (`en_attente`, code d'erreur effacé), puis la\ntâche reprend la file. Depuis `termine` (réindexation), les passages restent en base jusqu'au `termine` suivant.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "relancer_indexation_api_v1_admin_documents__document_id__indexation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "DOCUMENT_INTROUVABLE : Document inexistant ou non actif"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "INDEXATION_NON_RELANCABLE : le Document n'est ni en `echec` ni en `termine` (`en_attente`, `en_cours`), sans effet"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Relancer l'indexation d'un Document",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/documents/{document_id}/passages-en-quarantaine": {
+      "get": {
+        "description": "Passages en quarantaine de la tentative courante (texte tronqué à 1 000 caractères).\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "passages_en_quarantaine_api_v1_admin_documents__document_id__passages_en_quarantaine_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassagesEnQuarantaine"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "DOCUMENT_INTROUVABLE : Document inexistant ou non actif"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Lister les passages en quarantaine d'un Document",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/documents/{document_id}/passages/{passage_id}": {
+      "delete": {
+        "description": "Retire (supprime) un passage en quarantaine ; renvoie la fiche à jour.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "retirer_passage_api_v1_admin_documents__document_id__passages__passage_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "passage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Passage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "DOCUMENT_INTROUVABLE (Document inconnu) ou PASSAGE_INTROUVABLE (passage inconnu ou d'un autre Document)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "PASSAGE_OBSOLETE : tentative dépassée, passage déjà traité ou Document en suppression ; rien n'est écrit"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Retirer un passage en quarantaine",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/documents/{document_id}/passages/{passage_id}/autoriser": {
+      "post": {
+        "description": "Autorise un passage en quarantaine (il redevient interrogeable) ; renvoie la fiche à jour.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "autoriser_passage_api_v1_admin_documents__document_id__passages__passage_id__autoriser_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "passage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Passage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "DOCUMENT_INTROUVABLE (Document inconnu) ou PASSAGE_INTROUVABLE (passage inconnu ou d'un autre Document)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "PASSAGE_OBSOLETE : tentative dépassée, passage déjà traité ou Document en suppression ; rien n'est écrit"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Autoriser un passage en quarantaine",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/etudiants": {
+      "get": {
+        "description": "Liste paginée par curseur des comptes (statut, dernière connexion, nombre de questions) ; aucun contenu de Session.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "lister_etudiants_api_v1_admin_etudiants_get",
+        "parameters": [
+          {
+            "description": "Recherche sur l'e-mail et le nom (100 caractères au plus)",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 400,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Recherche sur l'e-mail et le nom (100 caractères au plus)",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Clé de tri (défaut : derniere_connexion)",
+            "in": "query",
+            "name": "tri",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "adresse",
+                    "derniere_connexion"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clé de tri (défaut : derniere_connexion)",
+              "title": "Tri"
+            }
+          },
+          {
+            "description": "Sens du tri (défaut : desc pour derniere_connexion, asc sinon)",
+            "in": "query",
+            "name": "sens",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sens du tri (défaut : desc pour derniere_connexion, asc sinon)",
+              "title": "Sens"
+            }
+          },
+          {
+            "description": "Taille de page",
+            "in": "query",
+            "name": "limite",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Taille de page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limite",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Curseur opaque",
+            "in": "query",
+            "name": "curseur",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Curseur opaque",
+              "title": "Curseur"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompteListe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : `q`, `tri`, `sens`, `limite` ou `curseur` invalide"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Lister les comptes Étudiants",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/etudiants/{id}/acces": {
+      "put": {
+        "description": "Active (`actif: true`) ou désactive (`actif: false`) un compte ; idempotent ; effet à la requête suivante du compte.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "changer_acces_api_v1_admin_etudiants__id__acces_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccesEntree"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompteReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "COMPTE_INTROUVABLE : identifiant inconnu ou mal formé"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ADMIN_NON_DESACTIVABLE : le compte de l'Administrateur ne peut pas être désactivé"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : `actif` absent ou non booléen, champ supplémentaire"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Activer ou désactiver un compte Étudiant",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/garde-fous": {
+      "get": {
+        "description": "Déclenchements agrégés des garde-fous (demandes refusées, tentatives d'injection, Réponses retirées, dépassements de la limite\npar minute) et hausse inhabituelle. Comptes seulement : aucun texte de question, aucune adresse, aucun identifiant.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "garde_fous_api_v1_admin_garde_fous_get",
+        "parameters": [
+          {
+            "description": "Période en jours UTC, aujourd'hui compris : 7 ou 30 (défaut 30)",
+            "in": "query",
+            "name": "periode",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "Période en jours UTC, aujourd'hui compris : 7 ou 30 (défaut 30)",
+              "enum": [
+                7,
+                30
+              ],
+              "title": "Periode",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GardeFous"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : `periode` différente de 7 et 30"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Lire les déclenchements des garde-fous",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/matieres": {
+      "get": {
+        "description": "Toutes les Matières avec leur nombre de Documents, triées par nom (casse et accents ignorés).\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "lister_matieres_api_v1_admin_matieres_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MatiereReponse"
+                  },
+                  "title": "Response Lister Matieres Api V1 Admin Matieres Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Lister les Matières",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/matieres/{matiere_id}": {
+      "patch": {
+        "description": "Renomme une Matière : le nouveau nom s'applique à tous ses Documents (une seule ligne `matieres`).\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "renommer_matiere_api_v1_admin_matieres__matiere_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "matiere_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Matiere Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenommageMatiere"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatiereReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "MATIERE_INTROUVABLE"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "MATIERE_EXISTANTE : une autre Matière porte ce nom (casse et accents ignorés)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : nom vide, de plus de 100 caractères ou champ inconnu"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Renommer une Matière",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/statistiques": {
+      "get": {
+        "description": "Matières les plus interrogées, Documents les plus cités, évolution des questions et des erreurs de l'assistant.\nCompteurs seulement : aucun texte de question, aucun identifiant d'Étudiant, de Session ou de message.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "statistiques_api_v1_admin_statistiques_get",
+        "parameters": [
+          {
+            "description": "Période en jours UTC, aujourd'hui compris : 7 ou 30 (défaut 30)",
+            "in": "query",
+            "name": "periode",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "Période en jours UTC, aujourd'hui compris : 7 ou 30 (défaut 30)",
+              "enum": [
+                7,
+                30
+              ],
+              "title": "Periode",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Statistiques"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : `periode` différente de 7 et 30"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Lire les statistiques d'usage",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/tableau-de-bord": {
+      "get": {
+        "description": "Chiffres exacts des Documents, des Étudiants, des Sessions et des questions, série par jour et activité récente des Documents.\nLecture seule ; aucun contenu de Session ; 503 entier si une lecture échoue au-delà de 5 s.\n\nRéservé à l'Administrateur (rôle administrateur lu dans `profils` à chaque requête ; `403 ACCES_REFUSE` pour un Étudiant).",
+        "operationId": "tableau_de_bord_api_v1_admin_tableau_de_bord_get",
+        "parameters": [
+          {
+            "description": "Période en jours UTC, aujourd'hui compris : 7 ou 30 (défaut 30)",
+            "in": "query",
+            "name": "periode",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "Période en jours UTC, aujourd'hui compris : 7 ou 30 (défaut 30)",
+              "enum": [
+                7,
+                30
+              ],
+              "title": "Periode",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableauDeBord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (non administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : `periode` différente de 7 et 30"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE (base de données) ou AUTH_INDISPONIBLE"
+          }
+        },
+        "summary": "Lire le tableau de bord",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/me": {
+      "delete": {
+        "description": "Supprime le compte de la personne authentifiée et toutes ses données (story 8.1) : Sessions, messages, résumés, évaluations\net références de sources, profil, compteur par Étudiant, puis utilisateur d'authentification. Aucun paramètre ni corps ; l'identifiant\nvient du jeton. Réservé aux Étudiants actifs (l'Administrateur reçoit `409 ADMIN_NON_SUPPRIMABLE`). Répondre `204` aussi quand le\nprofil est déjà absent termine l'étape d'authentification d'une suppression interrompue.",
+        "operationId": "supprimer_mon_compte_api_v1_me_delete",
+        "responses": {
+          "204": {
+            "description": "Compte, Sessions et évaluations supprimés, utilisateur d'authentification supprimé"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "EMAIL_ABSENT (jeton sans e-mail principal) ou COMPTE_DESACTIVE"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ADMIN_NON_SUPPRIMABLE : le compte de l'Administrateur ne peut pas être supprimé par ce parcours"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : tout paramètre de requête ou corps reçu (rien n'est supprimé)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE : l'étape d'authentification a échoué ALORS QUE les données sont déjà effacées (un nouvel appel, jeton encore valide, la termine et répond 204) ; SERVICE_INDISPONIBLE (base de données, rien supprimé)"
+          }
+        },
+        "summary": "Supprimer mon compte et toutes mes données",
+        "tags": [
+          "auth"
+        ]
+      },
+      "get": {
+        "description": "Profil de la personne authentifiée, rôle compris (aucune écriture).",
+        "operationId": "lire_mon_profil_api_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "EMAIL_ABSENT (jeton sans e-mail principal) ou COMPTE_DESACTIVE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Lire mon profil",
+        "tags": [
+          "auth"
+        ]
+      },
+      "patch": {
+        "description": "Change le mode d'affichage (seul champ modifiable) ; renvoie le profil à jour.",
+        "operationId": "modifier_mon_profil_api_v1_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModeAffichageEntree"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "EMAIL_ABSENT (jeton sans e-mail principal) ou COMPTE_DESACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : valeur hors énumération, champ inconnu ou corps vide"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Changer mon mode d'affichage",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "Crée le profil Étudiant à la première connexion (201), sinon le renvoie (200).",
+        "operationId": "creer_ou_retrouver_profil_api_v1_me_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilReponse"
+                }
+              }
+            },
+            "description": "Profil créé"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "EMAIL_ABSENT (jeton sans e-mail principal) ou COMPTE_DESACTIVE"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "RATE_LIMITED"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Créer ou retrouver mon profil à la connexion",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/information-vue": {
+      "post": {
+        "description": "Enregistre que l'information de première connexion a été vue (sans corps, idempotent).",
+        "operationId": "marquer_information_vue_api_v1_me_information_vue_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "EMAIL_ABSENT (jeton sans e-mail principal) ou COMPTE_DESACTIVE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Noter que l'information de première connexion a été vue",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/sessions": {
+      "delete": {
+        "description": "Supprime TOUTES les Sessions de l'appelant (story 4.8) en une transaction : `{supprimees: N}`. Aucun paramètre ni corps\nn'est accepté (la route ne peut pas devenir une suppression filtrée) ; le propriétaire vient du jeton.",
+        "operationId": "supprimer_historique_api_v1_me_sessions_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoriqueSupprimeReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : tout paramètre de requête ou corps reçu (aucune écriture)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Supprimer tout mon historique",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "description": "Sessions de l'appelant ayant au moins une question, de la plus récente à la plus ancienne (`maj_le`, `id`\ndécroissants), `{items, next_cursor}`. `curseur` est opaque ; seul le propriétaire du jeton est lu. Avec `q` (story 4.6),\nseules les sessions de l'appelant dont le titre ou un message correspond sont renvoyées, avec le même tri et la même\npagination.",
+        "operationId": "lister_sessions_api_v1_sessions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limite",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limite",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "curseur",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Curseur"
+            }
+          },
+          {
+            "description": "Recherche (story 4.6) : titre ET contenu des messages, casse et accents ignorés, 100 caractères au plus après retrait des espaces de bord ; vide ou absent = liste complète. Jamais journalisé.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Recherche (story 4.6) : titre ET contenu des messages, casse et accents ignorés, 100 caractères au plus après retrait des espaces de bord ; vide ou absent = liste complète. Jamais journalisé.",
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : `limite` hors 1..100, `curseur` invalide ou `q` de plus de 100 caractères"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Lister mes Sessions",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "post": {
+        "description": "Crée une Session vide pour l'Étudiant authentifié (le propriétaire vient du jeton, sans corps).",
+        "operationId": "creer_session_api_v1_sessions_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Créer une Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}": {
+      "delete": {
+        "description": "Supprime la Session de l'appelant (story 4.7), en une transaction ; le propriétaire vient du jeton. Un second appel\ndonne `404 SESSION_INTROUVABLE`.",
+        "operationId": "supprimer_session_api_v1_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session supprimée avec ses messages, ses Sources citées et son résumé"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SESSION_INTROUVABLE : Session d'autrui, supprimée, inconnue ou mal formée (jamais 403 ni 422)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Supprimer une Session",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "patch": {
+        "description": "Renomme la Session de l'appelant (story 4.5) ; `maj_le` reste inchangé. Le propriétaire vient du jeton.",
+        "operationId": "renommer_session_api_v1_sessions__session_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenommageEntree"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResume"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SESSION_INTROUVABLE : Session d'autrui, supprimée, inconnue ou mal formée (jamais 403 ni 422)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : titre vide ou de plus de 80 caractères (`details.champ = titre`), champ inconnu"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Renommer une Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/messages": {
+      "get": {
+        "description": "Page de la conversation de la Session de l'appelant : les `limite` derniers messages visibles (ni `en_generation`\nni `masquee`), chronologiques, `{items, next_cursor}` ; `avant` (opaque, `next_cursor` de la page précédente) demande la\npage plus ancienne. Une page commence toujours par une question.\n\nStory 3.13 : au début de la lecture, les réponses de cette Session `en_generation` depuis plus de 5 minutes (valeur en\nconfiguration) sont reclassées `erreur` (panne avec « Renvoyer »), conditionné à la Session du propriétaire.",
+        "operationId": "lister_messages_api_v1_sessions__session_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limite",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limite",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "avant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Avant"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SESSION_INTROUVABLE : Session d'autrui, supprimée, inconnue ou mal formée (jamais 403 ni 422)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : `limite` hors 1..100 ou `avant` invalide"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Lire les messages d'une Session",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "post": {
+        "description": "Enregistre la question (et la réponse `en_generation`) en une transaction, puis ouvre le flux SSE ; renvoi (story 3.13).\n\nOrdre : validation d'entrée -> reclassement `erreur` des réponses de la Session `en_generation` depuis plus de 5 minutes\n(transaction propre, validée : il précède toute règle de `409`) -> examen de l'envoi par `client_message_id` et contexte de\nSession (404 si la Session n'est pas à l'appelant), en une connexion courte RELÂCHÉE avant la suite -> trois issues :\n`rejeu` d'une Réponse `ok` stockée (AUCUNE limite, classification ni appel au modèle : flux `jeton` complet, `sources`,\n`fin`) ; `409` (génération déjà en cours) ou `422` (autre contenu) sans effet ; sinon limites de débit par compte et par\nflux (story 5.2 : `429`, JSON, rien d'écrit) puis classification ET réécriture de la question par UN appel du petit modèle,\npour toute question (story 5.1 ; aucune connexion du pool tenue pendant l'appel ; échec : 503 JSON, refus d'injection ou de\ncontenu inacceptable : 422 `REFUS_GARDE_FOU`, un événement journalisé, rien d'autre d'écrit) -> création en une transaction validée AVANT l'ouverture du flux (`nouveau` : question et réponse ; `relance` :\nnouvelle réponse liée à la question EXISTANTE, ni nouvelle question ni nouveau titre) -> recherche -> génération. Le\ncontexte d'une relance s'arrête avant la question.",
+        "operationId": "envoyer_question_api_v1_sessions__session_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionEntree"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Flux `text/event-stream` : événements `etape`, `jeton`, `sources`, `retrait`, `fin`, `erreur`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SESSION_INTROUVABLE : Session d'autrui, inconnue ou mal formée (jamais 403)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : une génération de ce `client_message_id` est déjà en cours (moins de 5 minutes), aucune seconde génération n'est créée"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE (vide, corps invalide, ou `client_message_id` déjà utilisé dans cette Session avec un autre contenu), QUESTION_TROP_LONGUE (plus de 2 000 caractères), REFUS_GARDE_FOU (injection ou contenu inacceptable : JSON avant le flux, corps identique pour toute catégorie, rien n'est enregistré), HORS_CADRE (question sans rapport avec les matières enseignées : JSON avant le flux, rien n'est enregistré) ou PII_CONFIRMATION_REQUISE (données personnelles détectées sans `pii_confirmee` : JSON avant le flux, rien n'est enregistré ; le client renvoie la même question avec `pii_confirmee` à vrai)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "RATE_LIMITED : limite par IP (300 par minute), par compte (10 questions par minute, envois et régénérations confondus) ou 2 flux simultanés par compte ; `retry_after` et en-tête `Retry-After`, JSON avant le flux, rien n'est enregistré ; jamais rejoué automatiquement par le client"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth), SERVICE_INDISPONIBLE (base de données ou base des limites) ou FOURNISSEUR_IA_INDISPONIBLE (classification et réécriture de la question impossibles : JSON avant le flux, rien n'est enregistré)"
+          }
+        },
+        "summary": "Envoyer une question (flux SSE de la Réponse)",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/messages/{message_id}/evaluation": {
+      "put": {
+        "description": "Pose ou retire (`null`) l'évaluation d'une réponse de la Session de l'appelant ; idempotent. Lisible seulement par\nle propriétaire (via `GET …/messages`) : aucune route d'administration ne la renvoie.",
+        "operationId": "evaluer_message_api_v1_sessions__session_id__messages__message_id__evaluation_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationEntree"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationReponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SESSION_INTROUVABLE (Session d'autrui, inconnue ou mal formée) ou MESSAGE_INTROUVABLE (message inconnu, d'une autre Session ou question de l'Étudiant)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REGENERATION_IMPOSSIBLE : réponse en génération ou masquée (non évaluable)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : valeur hors `positive`, `negative`, `null`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Évaluer une Réponse",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/messages/{message_id}/regenerate": {
+      "post": {
+        "description": "Régénère la DERNIÈRE réponse de la Session (story 3.12) : même flux SSE que l'envoi d'une question.\n\nOrdre (comme l'envoi, story 3.6) : contrôles (404 / 409) et contexte arrêté à la question régénérée, sans la réponse\nremplacée, en une connexion courte RELÂCHÉE -> limites de débit (même compteur que l'envoi, story 5.2) -> classification et\nréécriture REFAITES (aucun refus de catégorie ; échec : 503 JSON, rien d'écrit) -> en UNE transaction (Session verrouillée, contrôles refaits) création de la NOUVELLE réponse\n`en_generation` liée à l'ancienne par `remplace_message_id` et à la même question, sans nouvelle ligne de question ->\npipeline complet rejoué. La finalisation de la nouvelle réponse (`ok`, `retiree`, `interrompue`) masque l'ancienne dans\nsa propre transaction ; en `erreur`, l'ancienne reste visible. Une régénération n'est pas une nouvelle question.",
+        "operationId": "regenerer_reponse_api_v1_sessions__session_id__messages__message_id__regenerate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Flux `text/event-stream` : événements `etape`, `jeton`, `sources`, `retrait`, `fin`, `erreur`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SESSION_INTROUVABLE (Session d'autrui, inconnue ou mal formée) ou MESSAGE_INTROUVABLE (message inconnu ou d'une autre Session)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REGENERATION_IMPOSSIBLE : le message n'est pas une réponse, n'est pas le dernier de la Session, est en génération ou est déjà remplacé par une réponse en génération"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "RATE_LIMITED : limite par IP (300 par minute), par compte (10 questions par minute, envois et régénérations confondus) ou 2 flux simultanés par compte ; `retry_after` et en-tête `Retry-After`, JSON avant le flux, rien n'est enregistré ; jamais rejoué automatiquement par le client"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth), SERVICE_INDISPONIBLE (base de données ou base des limites) ou FOURNISSEUR_IA_INDISPONIBLE (classification et réécriture de la question impossibles : JSON avant le flux, rien n'est enregistré)"
+          }
+        },
+        "summary": "Régénérer une Réponse (flux SSE)",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/sources/{source_id}/image": {
+      "get": {
+        "description": "Image de la page citée par une Source d'une réponse `ok` de la Session de l'appelant. Seules la Session et la\nSource viennent du chemin : le numéro de page est lu dans `sources_citees`, aucune URL signée n'est générée.",
+        "operationId": "lire_image_source_api_v1_sessions__session_id__sources__source_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {}
+            },
+            "description": "Image WebP de la page citée par la Source"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "CONNEXION_EXPIREE : jeton absent ou invalide, session révoquée, profil absent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "ACCES_REFUSE (Administrateur), EMAIL_ABSENT ou COMPTE_DESACTIVE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "IMAGE_INTROUVABLE : toute situation non servable, cause jamais révélée"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "REQUETE_INVALIDE : paramètre ou identifiant mal formé, corps invalide (aucune valeur reçue n'est renvoyée)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"
+          }
+        },
+        "summary": "Lire l'image de la page d'une Source citée",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErreurReponse"
+                }
+              }
+            },
+            "description": "SERVICE_INDISPONIBLE : base de données indisponible"
+          }
+        },
+        "summary": "Sonde de santé du service",
+        "tags": [
+          "sante"
+        ]
+      }
+    }
+  }
+}

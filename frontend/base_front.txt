@@ -1,0 +1,539 @@
+PROJET : RAGSCO — CONCEPTION UI/UX D’UNE PLATEFORME D’ASSISTANCE PÉDAGOGIQUE IA
+1. PRÉSENTATION DU PROJET
+Je souhaite concevoir les interfaces d’une application web SaaS appelée Ragsco.
+
+Ragsco est un assistant pédagogique intelligent destiné exclusivement aux étudiants d’une même classe et promotion.
+
+La plateforme permet aux étudiants d’interroger une intelligence artificielle sur leurs cours, supports pédagogiques, travaux dirigés, travaux pratiques et autres documents fournis par l’administration.
+
+L’application repose sur une architecture RAG (Retrieval-Augmented Generation).
+
+Son fonctionnement est le suivant :
+
+L’administrateur importe les documents pédagogiques.
+Les documents sont organisés par matière, semestre, année universitaire et catégorie.
+L’intelligence artificielle indexe et exploite ces documents.
+Les étudiants posent leurs questions à l’assistant.
+L’IA recherche prioritairement dans les documents de la classe.
+Si les documents ne permettent pas de répondre suffisamment, elle peut effectuer une recherche web complémentaire avec Tavily.
+Les réponses affichent systématiquement les sources utilisées.
+Important : les étudiants ne peuvent pas importer de documents. Seul l’administrateur possède cette autorisation.
+
+Tu interviens comme un Senior Product Designer et UI/UX Designer spécialisé dans les produits SaaS, les interfaces conversationnelles et les applications IA.
+
+Ton objectif est de concevoir une véritable plateforme pédagogique moderne, intuitive, minimaliste et professionnelle.
+
+2. IDENTITÉ VISUELLE ET DIRECTION ARTISTIQUE
+Je souhaite une identité visuelle principalement inspirée de ChatGPT.
+
+Références visuelles
+ChatGPT : expérience conversationnelle, simplicité et organisation.
+Linear : hiérarchie visuelle, sobriété et précision.
+Notion : lisibilité et organisation du contenu.
+Perplexity : présentation des sources et références.
+Style souhaité
+Design minimaliste et premium.
+Fond blanc ou gris très clair.
+Sidebar légèrement contrastée.
+Couleurs neutres avec une couleur d’accent bleu indigo ou violet subtil.
+Typographie moderne et lisible.
+Bordures fines et discrètes.
+Coins légèrement arrondis.
+Ombres très légères.
+Icônes Lucide.
+Micro-interactions discrètes et fluides.
+Espacements généreux et bonne hiérarchie visuelle.
+Évite :
+
+Les dégradés excessifs.
+Les couleurs trop saturées.
+Les cartes inutiles.
+Les interfaces surchargées.
+Les animations excessives.
+Les éléments décoratifs qui nuisent à la lisibilité.
+Prévois un Dark Mode cohérent avec le thème clair.
+
+Le résultat doit ressembler à un véritable produit SaaS commercialisable, pas à un simple tableau de bord étudiant classique.
+
+3. ORGANISATION DES UTILISATEURS
+La plateforme possède uniquement deux rôles.
+
+Rôle 1 : Étudiant
+L’étudiant peut :
+
+Consulter les documents pédagogiques à travers l’assistant.
+Poser des questions sur tous les cours.
+Filtrer ses recherches par matière.
+Interroger un document précis.
+Consulter les sources et extraits utilisés par l’IA.
+Générer des supports de révision.
+Retrouver son historique personnel.
+Reprendre une ancienne conversation.
+Il ne peut pas importer, modifier ou supprimer des documents.
+
+Rôle 2 : Administrateur
+L’administrateur dispose d’un espace distinct lui permettant de :
+
+Ajouter des documents.
+Organiser les documents.
+Modifier et supprimer les documents.
+Réindexer les documents.
+Suivre les traitements d’indexation.
+Gérer les comptes étudiants.
+Consulter les statistiques d’utilisation.
+Identifier les questions les plus posées.
+Il n’existe qu’une seule classe et une seule promotion. Ne prévois donc pas de gestion multi-établissements, multi-promotions ou multi-classes.
+
+4. ESPACE ÉTUDIANT
+L’espace étudiant est la partie principale de Ragsco.
+
+Il doit offrir une expérience conversationnelle aussi fluide que ChatGPT.
+
+A. Dashboard principal — Assistant IA
+Conçois un dashboard avec une sidebar et une zone conversationnelle.
+
+Sidebar
+Éléments à intégrer :
+
+Logo Ragsco.
+Bouton « Nouvelle conversation ».
+Accès à l’assistant.
+Accès à la bibliothèque des cours.
+Accès aux outils de révision.
+Historique des conversations.
+Conversations regroupées par date.
+Profil utilisateur en bas.
+Paramètres.
+Déconnexion.
+L’historique est personnel : chaque étudiant ne peut consulter que ses propres conversations.
+
+État initial : aucune conversation
+Lorsqu’un étudiant arrive sur le dashboard, il doit découvrir une interface accueillante.
+
+Afficher :
+
+Un message de bienvenue personnalisé.
+Un titre : « Que souhaitez-vous apprendre aujourd’hui ? »
+Un sous-titre expliquant les capacités de Ragsco.
+Un grand champ de saisie central.
+Un sélecteur de matière.
+Un sélecteur de document.
+Un bouton d’envoi.
+Des suggestions de questions.
+Exemples de suggestions :
+
+« Explique-moi les bases du Machine Learning. »
+« Résume mon cours de génie logiciel. »
+« Prépare-moi un QCM sur les réseaux informatiques. »
+« Quelle est la différence entre une API REST et GraphQL ? »
+L’interface doit rester épurée et éviter de multiplier les cartes.
+
+État conversationnel
+Lorsqu’une conversation est active, afficher :
+
+Les messages de l’étudiant.
+Les réponses de l’IA.
+Une mise en forme Markdown propre.
+Les titres, listes, tableaux et blocs de code lorsque nécessaire.
+Un bouton de copie.
+Un bouton de régénération.
+Un bouton d’évaluation de la réponse.
+Les sources documentaires.
+Une zone de saisie fixée en bas.
+Prévoir les animations de génération de réponse (streaming).
+
+B. Sélection du périmètre de recherche
+L’étudiant doit pouvoir utiliser trois modes.
+
+Mode 1 : Tous les cours
+L’IA recherche dans l’ensemble de la base documentaire de la classe.
+
+Mode 2 : Une matière précise
+L’étudiant sélectionne une matière avant de poser sa question.
+
+Exemples :
+
+Intelligence artificielle.
+Développement web.
+Génie logiciel.
+Réseaux informatiques.
+Cryptographie.
+Mode 3 : Un document précis
+L’étudiant sélectionne un document particulier et interroge uniquement son contenu.
+
+Prévoir un sélecteur intuitif et élégant, intégré au champ de saisie ou à proximité.
+
+C. Présentation des sources
+La transparence des réponses est essentielle.
+
+Toutes les réponses doivent afficher leurs sources.
+
+Exemple :
+
+Réponse de l’IA :
+
+« Le protocole TCP est un protocole de transport orienté connexion qui assure une transmission fiable des données. »
+
+Sources utilisées :
+
+Réseaux_informatiques.pdf — Page 12.
+Cours_TCP.pdf — Page 8.
+Chaque source doit être présentée sous forme d’un élément discret et cliquable.
+
+Lorsqu’on clique dessus, prévoir un panneau ou une fenêtre affichant :
+
+Le nom du document.
+Le numéro de page.
+L’extrait exact utilisé pour générer la réponse.
+Prévoir également une distinction visuelle entre :
+
+Les informations issues des documents de la classe.
+Les informations complémentaires issues d’une recherche web.
+Ne pas inventer de sources dans les exemples d’interface : utiliser des données fictives clairement identifiées comme telles.
+
+D. Outils pédagogiques
+Ragsco ne doit pas être un simple chatbot.
+
+L’étudiant doit pouvoir accéder à plusieurs outils pédagogiques.
+
+Créer une interface dédiée regroupant les fonctionnalités suivantes :
+
+1. Résumer un cours
+L’étudiant sélectionne une matière ou un document et demande un résumé structuré.
+
+2. Expliquer une notion
+L’IA explique une notion complexe de manière simple, avec des exemples concrets.
+
+3. Générer des QCM
+L’étudiant peut générer des questionnaires à choix multiples à partir de ses cours.
+
+Prévoir :
+
+Questions.
+Choix de réponses.
+Validation des réponses.
+Score final.
+Correction expliquée.
+4. Créer des exercices
+Génération d’exercices pédagogiques basés sur les cours.
+
+5. Corriger des exercices
+L’étudiant peut soumettre sa réponse et obtenir une correction détaillée.
+
+6. Préparer des fiches de révision
+Création de fiches synthétiques organisées par matière et par chapitre.
+
+7. Générer des sujets d’examen
+Proposer des sujets d’entraînement à partir des documents pédagogiques.
+
+8. Comparer deux notions
+Présenter les différences et similitudes sous forme de tableau comparatif.
+
+9. Informations sur les modalités de validation
+Permettre de retrouver les informations concernant les unités d’enseignement, les évaluations et les modalités de validation lorsqu’elles figurent dans les documents officiels.
+
+Pour chaque outil, concevoir une interface adaptée, mais conserver le même système de design.
+
+E. Historique et mémoire conversationnelle
+Chaque étudiant possède son propre espace conversationnel.
+
+Fonctionnalités :
+
+Retrouver les anciennes conversations.
+Reprendre une discussion.
+Renommer une conversation.
+Supprimer une conversation.
+Rechercher une ancienne discussion.
+Ragsco doit également pouvoir conserver le contexte d’apprentissage d’un étudiant afin qu’il puisse reprendre une discussion ultérieurement.
+
+Il n’est pas nécessaire de classer obligatoirement toutes les conversations par matière.
+
+F. Bibliothèque des cours
+Créer une interface permettant aux étudiants de découvrir les ressources disponibles.
+
+Les documents ne sont pas directement téléchargeables par les étudiants : ils les interrogent à travers l’assistant et consultent les extraits utilisés dans les réponses.
+
+Organiser la bibliothèque selon :
+
+Année universitaire.
+Semestre.
+Matière.
+Type de document.
+Exemples de catégories :
+
+Cours.
+Travaux dirigés.
+Travaux pratiques.
+Examens.
+Anciens sujets.
+Supports complémentaires.
+Prévoir une barre de recherche et des filtres.
+
+5. ESPACE ADMINISTRATEUR
+L’administrateur possède un dashboard distinct de celui des étudiants.
+
+Il doit pouvoir gérer l’ensemble de la base documentaire et les utilisateurs.
+
+A. Dashboard administrateur
+Afficher des statistiques synthétiques :
+
+Nombre total de documents.
+Nombre de documents indexés.
+Documents en cours de traitement.
+Documents en erreur.
+Nombre d’étudiants inscrits.
+Nombre de conversations.
+Nombre de questions posées.
+Prévoir des graphiques simples et lisibles.
+
+B. Gestion documentaire
+Créer une page « Gestion des documents ».
+
+L’administrateur doit pouvoir :
+
+Importer plusieurs fichiers.
+Glisser-déposer des fichiers.
+Ajouter des documents PDF.
+Ajouter des fichiers Word.
+Ajouter des présentations PowerPoint.
+Ajouter d’autres formats pris en charge.
+Organiser les documents.
+Modifier les informations d’un document.
+Supprimer un document.
+Réindexer un document.
+Prévoir un formulaire d’importation avec :
+
+Nom du document.
+Matière.
+Semestre.
+Année universitaire.
+Catégorie.
+Description facultative.
+Fichier à importer.
+Statuts d’indexation
+Prévoir les états :
+
+En attente.
+En cours.
+Terminé.
+Échec.
+Afficher une progression d’importation et d’indexation.
+
+C. Détails d’un document
+Lorsqu’un administrateur ouvre un document, afficher :
+
+Nom.
+Format.
+Taille.
+Matière associée.
+Date d’importation.
+Nombre de pages.
+Nombre de chunks générés.
+Statut d’indexation.
+Date de dernière indexation.
+Actions disponibles :
+
+Modifier.
+Réindexer.
+Supprimer.
+D. Gestion des matières
+Créer une interface de gestion des matières.
+
+L’administrateur peut :
+
+Ajouter une matière.
+Modifier une matière.
+Supprimer une matière.
+Associer des documents à une matière.
+E. Gestion des étudiants
+Créer une page permettant de :
+
+Voir la liste des étudiants.
+Rechercher un étudiant.
+Consulter son profil.
+Activer ou désactiver un compte.
+Consulter certaines statistiques d’utilisation.
+Ne pas donner à l’administrateur un accès automatique au contenu privé des conversations des étudiants.
+
+F. Statistiques et utilisation
+Prévoir :
+
+Nombre de questions posées.
+Matières les plus interrogées.
+Documents les plus consultés par le RAG.
+Questions les plus fréquentes.
+Évolution de l’utilisation dans le temps.
+L’objectif est de permettre à l’administration de comprendre les besoins pédagogiques des étudiants.
+
+6. PAGE D’ACCUEIL PUBLIQUE
+Avant de se connecter, les visiteurs doivent découvrir une page de présentation de Ragsco.
+
+Créer une landing page moderne et minimaliste.
+
+Sections :
+
+Hero section
+Logo Ragsco.
+Navigation simple.
+Bouton « Se connecter ».
+Titre accrocheur : « Vos cours. Votre assistant IA. Votre réussite. »
+Texte expliquant le fonctionnement de la plateforme.
+Bouton d’action : « Accéder à Ragsco ».
+Illustration ou aperçu réaliste de l’interface conversationnelle.
+Section fonctionnalités
+Présenter :
+
+Interroger ses cours.
+Comprendre les notions complexes.
+Générer des QCM.
+Préparer ses examens.
+Obtenir des réponses avec des sources vérifiables.
+Section fonctionnement
+Présenter simplement les trois étapes :
+
+Les cours sont intégrés par l’administration.
+L’étudiant pose ses questions.
+Ragsco fournit des réponses contextualisées et sourcées.
+Footer
+Logo Ragsco.
+Présentation.
+Lien de connexion.
+Mentions légales.
+7. AUTHENTIFICATION
+Créer :
+
+Page de connexion.
+Page de création de compte, selon les modalités d’accès retenues.
+Mot de passe oublié.
+Messages d’erreur.
+États de chargement.
+Prévoir une redirection adaptée au rôle :
+
+Étudiant → Dashboard étudiant.
+Administrateur → Dashboard administrateur.
+L’inscription et l’accès doivent rester cohérents avec un environnement réservé à une seule classe.
+
+8. RESPONSIVE DESIGN — PRIORITÉ MOBILE
+La conception mobile est prioritaire.
+
+La majorité des étudiants doit pouvoir utiliser Ragsco confortablement depuis un smartphone.
+
+Concevoir les interfaces selon une approche Mobile First.
+
+Sur smartphone
+Sidebar transformée en menu latéral rétractable.
+Navigation simple.
+Zone conversationnelle occupant toute la largeur.
+Champ de saisie toujours facilement accessible.
+Sélecteurs de matière et de document adaptés au tactile.
+Sources consultables dans un panneau adapté au mobile.
+QCM utilisables facilement sur petit écran.
+Documents présentés sous forme de liste compacte.
+Boutons suffisamment grands pour être manipulés au doigt.
+Sur desktop
+Sidebar persistante.
+Zone conversationnelle centrée.
+Largeur de lecture optimisée.
+Navigation et panneaux latéraux bien organisés.
+Ne te contente pas de réduire les dimensions des interfaces desktop : repense les dispositions pour les mobiles.
+
+9. ÉTATS ET INTERACTIONS
+Les interfaces ne doivent pas être uniquement statiques.
+
+Prévoir des interactions réalistes :
+
+Ouverture et fermeture de la sidebar.
+Navigation entre les pages.
+Création et sélection de conversations.
+Sélection d’une matière.
+Sélection d’un document.
+Envoi de messages.
+Streaming simulé des réponses.
+Affichage des sources.
+Ouverture des extraits documentaires.
+Interaction avec les QCM.
+Recherche et filtrage des documents.
+Importation de fichiers côté administrateur.
+Progression de l’indexation.
+Menus contextuels.
+Mode clair et sombre.
+États de chargement, succès et erreurs.
+Utiliser des données fictives cohérentes.
+
+10. CONTRAINTES TECHNIQUES
+Le frontend sera développé avec :
+
+Next.js.
+React.
+TypeScript.
+Tailwind CSS.
+Lucide Icons.
+Prévoir une architecture basée sur des composants réutilisables.
+
+Organiser les composants par domaines fonctionnels :
+
+Layout.
+Navigation.
+Sidebar.
+Chat.
+Messages.
+Sources.
+Sélecteurs de matières.
+Bibliothèque.
+Documents.
+Outils pédagogiques.
+QCM.
+Administration.
+Authentification.
+Paramètres.
+Prévoir une séparation claire entre les espaces étudiant et administrateur.
+
+Ne développe pas le backend, le pipeline RAG ou les intégrations IA.
+
+Concentre-toi exclusivement sur la conception et l’implémentation frontend.
+
+11. RÉSULTAT ATTENDU
+Je ne souhaite pas une simple maquette isolée, mais un véritable système d’interfaces cohérent et fonctionnel.
+
+Le résultat doit comprendre :
+
+Landing page publique.
+Authentification.
+Dashboard étudiant.
+Interface conversationnelle complète.
+Présentation des sources.
+Bibliothèque des cours.
+Outils pédagogiques.
+Dashboard administrateur.
+Gestion documentaire.
+Gestion des matières.
+Gestion des étudiants.
+Statistiques.
+Paramètres.
+ORDRE DE PRIORITÉ DE CONCEPTION
+Commence par les interfaces les plus importantes :
+
+Dashboard étudiant et interface conversationnelle.
+Présentation des sources et extraits.
+Version mobile du dashboard étudiant.
+Bibliothèque des cours.
+Outils pédagogiques.
+Dashboard administrateur.
+Gestion des documents.
+Gestion des étudiants et statistiques.
+Authentification.
+Landing page et paramètres.
+CONSIGNE FINALE
+Conçois Ragsco comme un véritable produit EdTech alimenté par l’intelligence artificielle.
+
+L’interface doit être aussi simple à utiliser que ChatGPT, mais spécialisée dans l’apprentissage à partir des cours d’une classe.
+
+La qualité de l’expérience conversationnelle, la pertinence de la présentation des sources et l’ergonomie mobile sont les trois priorités absolues.
+
+Privilégie la simplicité, la lisibilité et la cohérence visuelle.
+
+Ne surcharge pas l’interface avec des fonctionnalités qui ne sont pas utiles à l’expérience pédagogique.
+
+
+
+

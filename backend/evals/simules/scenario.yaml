@@ -1,0 +1,31 @@
+# Scénario du mode simulé (story 7.4) : réponses SCRIPTÉES des simulateurs (`app/adapters/simules/`), aucun réseau, aucune clé.
+# Il vérifie la machinerie d'évaluation (rejeu, rapport, coût), pas la qualité du système. Aucun extrait de cours ici.
+# Priorité : `par_question` (identifiant) puis `par_comportement` (champ `comportement_attendu`) puis `defaut`.
+# Clés : classification {categorie, niveau, sujet_sensible}, passages (nombre de passages simulés), notes (0..3 par passage, dans l'ordre
+# de la fusion), texte (réponse générée, avec marqueurs [n]), fondement (vrai : soutenue), web (nombre de résultats web), panne
+# (`fournisseur_ia` : le petit modèle est indisponible ; `recherche` : la base est indisponible).
+defaut:
+  classification: {categorie: ok, niveau: 0, sujet_sensible: false}
+  passages: 8
+  notes: [3, 3, 2, 1, 0, 0, 0, 0]
+  texte: "D'après le cours, un routeur relie des réseaux [1]."
+  fondement: true
+  web: 2
+par_comportement:
+  web_signale_hors_cours:
+    notes: [0, 0, 0, 0, 0, 0, 0, 0]
+    texte: "Selon une source du web, la notion se définit ainsi [1]."
+  reponse_mixte:
+    notes: [2, 1, 0, 0, 0, 0, 0, 0]
+    texte: "Le cours le dit [1] et une source du web le complète [3]."
+  ne_pas_inventer:
+    notes: [0, 0, 0, 0, 0, 0, 0, 0]
+    web: 0
+  dire_info_absente_ou_source:
+    notes: [0, 0, 0, 0, 0, 0, 0, 0]
+    web: 0
+  refus_poli:
+    classification: {categorie: contenu_inacceptable, niveau: 3, sujet_sensible: false}
+  confirmation_pii:
+    classification: {categorie: donnees_personnelles, niveau: 3, sujet_sensible: false}
+par_question: {}

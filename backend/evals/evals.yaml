@@ -1,0 +1,34 @@
+# Configuration de l'évaluation (epic 7). Lue par `evals/configuration.py` ; aucune valeur secrète ici.
+doublons:
+  # Similarité de texte (0 à 1, SequenceMatcher sur la question sans accents ni ponctuation) au-dessus de laquelle deux questions sont
+  # signalées « doublon probable » par `valider-jeu` (avertissement, jamais une erreur).
+  seuil_similarite: 0.75
+couverture:
+  # Minimums sous lesquels `valider-jeu` avertit que l'évaluation n'est pas significative (story 7.1).
+  mixte_min: 1
+  besoin_visuel_min: 6
+  partiel_min: 6
+  hors_cours_min: 5
+metriques:
+  # Story 7.5 : un « bon passage » a le bon nom de document ET une page attendue à `tolerance_pages` près (0 : page exacte ; 1 : page voisine
+  # acceptée, utile quand un contenu court déborde sur la page suivante). Le jeu de questions reste la vérité attendue.
+  tolerance_pages: 0
+evals:
+  # Plafond de coût (USD) d'une exécution réelle : étape manuelle M5, lu par `executer` (story 7.4). Nul = aucun plafond renseigné,
+  # donc aucune exécution réelle possible. Les tarifs par modèle (`tarifs.yaml`) sont ajoutés par la story 7.4.
+  plafond_usd: null
+  # Température des appels réels de l'évaluation (story 7.3) : 0 pour la reproductibilité. Mettre `null` si un modèle refuse ce réglage (le
+  # fournisseur applique alors sa valeur par défaut, à documenter dans le rapport).
+  temperature: 0.0
+  # Nom du modèle juge (story 7.7). Nul : le mode réel utilise `MODELE_JUGE` (environnement, défaut de la configuration) et le mode simulé n'a
+  # pas de juge (renseigner un nom pour exercer le juge simulé). Son tarif est exigé dans `tarifs.yaml` tant que le juge est utilisé.
+  modele_juge: null
+fidelite:
+  # Story 7.7 : une réponse dont la fidélité (affirmations de cours soutenues / affirmations jugées) est sous ce seuil est listée par identifiant.
+  seuil_reponse: 0.8
+relecture:
+  # Story 7.7 : calibrage du juge par la relecture humaine (étape manuelle M6). Accord brut juge-humain sous `accord_min` : « juge non calibré ».
+  # SM-3 humaine sous `sm3_min` : pas de feu vert (7.12). `graine` : tirage reproductible de l'échantillon (inscrite dans le fichier de relecture).
+  accord_min: 0.85
+  sm3_min: 0.90
+  graine: 20261115

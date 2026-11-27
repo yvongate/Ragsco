@@ -1,0 +1,55 @@
+.env
+backend/.env.production.local
+# Tout fichier d'environnement du backend, sauf le modèle (story 8.15)
+backend/.env*
+!backend/.env.example
+node_modules/
+.next/
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/SHADCN-COMPONENTS.md
+backend/evals/rapports/
+backend/evals/annotations_a_valider.md
+# Archives de sauvegarde
+*.dump
+*.sql.gz
+*.tar.gz
+*.zip
+backups/
+sauvegardes/
+# Export OpenAPI généré
+backend/openapi.json
+
+# Frontend
+frontend/.env*.local
+frontend/.next/
+frontend/node_modules/
+frontend/tsconfig.tsbuildinfo
+# Etat local de la preparation a l'ouverture (story 7.12) : derniere execution de verifier-ouverture et empreinte du corpus de production
+backend/evals/etat-ouverture.json
+backend/evals/etat-empreinte-production.json
+backend/evals/.cle-attestation
+# Sauvegarde (story 8.9) : configuration du poste du porteur (cle de service, destination) et journal local
+backend/.env.sauvegarde.local
+docs/exploitation/journal-sauvegardes.md
+# Journaux d'exploitation marqués privés (suffixe .prive.md) et pièces d'accord des enseignants, jamais dans le dépôt (story 8.15)
+docs/exploitation/journal-*.prive.md
+docs/lancement/pieces/
+# Outils d'assistance au développement (BMAD, Claude) : jamais dans le dépôt
+_bmad/
+_bmad-output/
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+
+# Relais réseau local (Docker Desktop)
+docker-compose.override.yml
+
+# Cours PDF de travail (supports de l'enseignant, importes via l'interface : jamais versionnes)
+/cours/
+# Notes personnelles de suivi (non versionnees)
+/A-FAIRE-PAR-YVON.md
+
+# Mesures temporaires (réponses tirées des cours, traces) : jamais versionnées
+backend/_eval_tmp/

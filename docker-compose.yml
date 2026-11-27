@@ -1,0 +1,53 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      args:
+        AVEC_TESTS: "1"  # pytest reste dans l'image de développement ; l'image de production (Render) ne l'a pas
+    # Développement : exécution en root (volumes montés depuis Windows) et rechargement automatique. L'image de production tourne en utilisateur
+    # sans privilège, sans `--reload` (voir backend/Dockerfile).
+    user: "0:0"
+    command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--reload"]
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Base Postgres jetable utilisée uniquement par les tests.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@postgres-test:5432/postgres
+    volumes:
+      - ./backend:/code
+      - ./README.md:/README.md:ro  # README du projet lu par un test (bloc SQL de planification, story 5.10)
+      - ./frontend/src/lib/messages:/frontend-messages:ro  # textes français lus par la documentation des erreurs (story 8.2)
+      - ./.gitignore:/.gitignore:ro  # lu par un test (rapports et propositions d'évaluation ignorés, story 7.1)
+      - ./.env.example:/.env.example:ro  # lu par `python -m app.exploitation configuration` (story 8.4)
+      - ./docs/exploitation:/docs/exploitation:ro  # procédures et tableau des variables lus par des tests (stories 8.5 et 8.6)
+      - ./scripts:/scripts:ro  # chemins cités par le runbook, vérifiés par un test (stories 8.11 et 8.12)
+      - ./docs/README.md:/docs/README.md:ro  # index de la documentation lu par le test de cohérence (story 8.15)
+      - ./docs/technique:/docs/technique:ro  # documentation technique déplacée du README, lue par le même test (story 8.15)
+      - ./A-FAIRE-PAR-YVON.md:/A-FAIRE-PAR-YVON.md:ro  # chemin cité par le README et l'index, vérifié par un test (story 8.15)
+      - ./_bmad-output:/_bmad-output:ro  # documents de planification cités par le README et l'index, vérifiés par un test (story 8.15)
+      - ./frontend/package.json:/frontend/package.json:ro  # scripts npm cités par le README, vérifiés par un test (story 8.15)
+      - ./frontend/.env.local.example:/frontend/.env.local.example:ro  # modèle des variables publiques cité par le README et l'index (story 8.15)
+      - ./docs/lancement:/docs/lancement:ro  # documents de `docs/lancement/` lus par le test de l'index de la documentation (story 8.15) ; `preuves/` reste inscriptible ci-dessous
+      - ./docs/lancement/preuves:/docs/lancement/preuves  # résumés datés écrits par `python -m app.exploitation http|bundle|configuration` (story 8.4)
+      - ./_bmad-output/planning-artifacts/architecture/architecture-ragsco-2026-11-11/ARCHITECTURE-SPINE.md:/ARCHITECTURE-SPINE.md:ro  # table AD-39 comparée à la matrice des pannes (story 7.10)
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Postgres jetable (données en mémoire) avec l'extension pgvector (la migration 0006 crée `vector`)
+  # pour les tests : lancé automatiquement par
+  # `docker compose run --rm backend pytest`. Le backend de l'application utilise DATABASE_URL (.env).
+  postgres-test:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
