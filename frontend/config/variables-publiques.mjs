@@ -9,10 +9,20 @@ export const VARIABLES_PUBLIQUES = Object.freeze([
   "NEXT_PUBLIC_API_URL",
 ]);
 
+// Variables posées par Vercel lui-même même quand « Automatically expose System Environment Variables » est désactivé (2026-11-27) :
+// réglage de la plateforme, sans secret, et jamais lu par le code (Next.js n'incorpore au navigateur que les variables référencées).
+// Liste exacte, nom par nom : tout autre `NEXT_PUBLIC_VERCEL_*` reste refusé.
+export const VARIABLES_PLATEFORME_TOLEREES = Object.freeze(["NEXT_PUBLIC_VERCEL_OBSERVABILITY_CLIENT_CONFIG"]);
+
 /** Noms `NEXT_PUBLIC_*` de `env` qui ne sont pas dans la liste fermée (triés ; jamais de valeur). */
 export function variablesPubliquesInterdites(env = process.env) {
   return Object.keys(env)
-    .filter((nom) => nom.toUpperCase().startsWith("NEXT_PUBLIC_") && !VARIABLES_PUBLIQUES.includes(nom))
+    .filter(
+      (nom) =>
+        nom.toUpperCase().startsWith("NEXT_PUBLIC_") &&
+        !VARIABLES_PUBLIQUES.includes(nom) &&
+        !VARIABLES_PLATEFORME_TOLEREES.includes(nom),
+    )
     .sort();
 }
 

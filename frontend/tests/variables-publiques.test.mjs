@@ -43,6 +43,16 @@ test("un autre nom NEXT_PUBLIC_* fait échouer la construction, sans jamais cite
   });
 });
 
+test("seule la variable de plateforme tolérée de Vercel passe, nom exact ; les autres NEXT_PUBLIC_VERCEL_* restent refusées", () => {
+  const env = {
+    NEXT_PUBLIC_API_URL: "https://api.test",
+    NEXT_PUBLIC_VERCEL_OBSERVABILITY_CLIENT_CONFIG: "{}",
+    NEXT_PUBLIC_VERCEL_ENV: "production",
+    next_public_vercel_observability_client_config: "{}",
+  };
+  assert.deepEqual(variablesPubliquesInterdites(env), ["NEXT_PUBLIC_VERCEL_ENV", "next_public_vercel_observability_client_config"]);
+});
+
 test("la casse ne contourne pas la liste", () => {
   assert.deepEqual(variablesPubliquesInterdites({ next_public_cle: "x" }), ["next_public_cle"]);
 });
