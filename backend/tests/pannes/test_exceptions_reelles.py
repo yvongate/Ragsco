@@ -20,7 +20,7 @@ from app.adapters.openai_llm_client import OpenAILLMClient
 from app.adapters.supabase_auth import SupabaseSessionAuth
 from app.adapters.supabase_storage import SupabaseFileStorage
 from app.adapters.tavily.web_search import TavilyWebSearch
-from app.ports.embedder import EmbedderIndisponible
+from app.ports.embedder import EmbedderIndisponible, EmbedderQuotaEpuise
 from app.ports.file_storage import ErreurStockage, StockageIndisponible
 from app.ports.llm_client import LLMIndisponible, LLMQuotaEpuise, LLMRefusDefinitif, SortieNonConforme
 from app.ports.session_auth import EtatSession
@@ -48,6 +48,8 @@ MODES = {
     "connexion_refusee": lambda requete: (_ for _ in ()).throw(httpx.ConnectError("connexion refusée")),
     "cle_invalide_401": lambda requete: _reponse(401, b'{"error": {"message": "Incorrect API key sk-cle-secrete-0123456789", "code": "invalid_api_key"}}'),
     "quota_429": lambda requete: _reponse(429, b'{"error": {"code": "insufficient_quota", "type": "insufficient_quota"}}'),
+    # Crédit OpenRouter épuisé (2026-11-27) : code NUMÉRIQUE, inconnu de `CODES_QUOTA` ; tout 402 est un crédit épuisé.
+    "credit_402": lambda requete: _reponse(402, b'{"error": {"code": 402, "message": "Insufficient credits"}}'),
     "debit_429": lambda requete: _reponse(429, b'{"error": {"code": "rate_limit_exceeded"}}'),
     "erreur_500": lambda requete: _reponse(500, b"erreur interne"),
     "json_invalide": lambda requete: _reponse(200, b"pas du json {"),
@@ -84,7 +86,7 @@ def _llm(mode: str):
 
 PETIT_MODELE = {  # mode -> (exception du port, nombre d'appels : un seul nouvel essai au plus)
     "delai": (LLMIndisponible, 2), "connexion_refusee": (LLMIndisponible, 2), "cle_invalide_401": (LLMRefusDefinitif, 1), "quota_429": (LLMQuotaEpuise, 1),
-    "debit_429": (LLMIndisponible, 2), "erreur_500": (LLMIndisponible, 2), "json_invalide": (SortieNonConforme, 2),
+    "credit_402": (LLMQuotaEpuise, 1), "debit_429": (LLMIndisponible, 2), "erreur_500": (LLMIndisponible, 2), "json_invalide": (SortieNonConforme, 2),
 }  # fmt: skip
 
 
@@ -143,7 +145,8 @@ def test_openai_embeddings_erreurs_reelles_converties_en_embedder_indisponible(m
     embedder = OpenAIEmbedder(CLE, "text-embedding-3-small", 1536, transport=transport, attente=_sans_attente)
     with pytest.raises(EmbedderIndisponible) as erreur:
         asyncio.run(embedder.vectoriser([QUESTION_SECRETE]))
-    transitoire = mode in {"delai", "connexion_refusee", "debit_429", "erreur_500", "quota_429"}  # 429 quota : l'embedder ne distingue pas et réessaie une fois
+    assert isinstance(erreur.value, EmbedderQuotaEpuise) is (mode in {"quota_429", "credit_402"})
+    transitoire = mode in {"delai", "connexion_refusee", "debit_429", "erreur_500"}  # 429 quota : crédit épuisé, aucun nouvel essai (2026-11-27)
     assert len(appels) == (2 if transitoire else 1)
     _sans_secret(erreur.value)
 
@@ -209,3 +212,21 @@ def test_cle_openai_invalide_donne_fournisseur_ia_indisponible_sans_la_cle(fabri
     assert CLE not in caplog.text and QUESTION not in caplog.text  # ni la clé ni la question dans les journaux
     assert len(appels) == 1  # clé refusée : aucun nouvel essai
     assert json.loads(reponse.text).keys() <= {"code", "message", "request_id", "details", "retry_after"}
+
+
+@pytest.mark.pannes
+@pytest.mark.filterwarnings("ignore:The executor did not finishing joining")
+def test_credit_epuise_402_donne_ia_credit_epuise_un_seul_appel_et_un_journal_explicite(fabrique_pannes, caplog):
+    """Crédit OpenRouter épuisé (402, code numérique) de bout en bout : `503 IA_CREDIT_EPUISE` avant le flux, rien d'écrit (la question
+    reste dans le compositeur), un seul appel au fournisseur, une ligne d'erreur nommant le crédit épuisé, sans clé ni question."""
+    transport, appels = _transport("credit_402")
+    client = OpenAILLMClient(CLE, "vision", "petit", transport=transport, attente=_sans_attente, modele_principal="principal")
+    banc = fabrique_pannes(llm=client)
+    caplog.set_level(logging.DEBUG)
+    session_id = creer(banc)
+    reponse = envoyer(banc, session_id, QUESTION)
+    assert reponse.status_code == 503 and reponse.json()["code"] == "IA_CREDIT_EPUISE" and reponse.json()["request_id"]
+    assert len(appels) == 1  # aucun nouvel essai sur un 402
+    erreurs = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any("crédit du fournisseur d'IA épuisé" in m for m in erreurs), erreurs
+    assert CLE not in caplog.text and QUESTION not in caplog.text and "Insufficient credits" not in caplog.text

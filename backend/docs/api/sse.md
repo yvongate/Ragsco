@@ -122,7 +122,7 @@ aujourd'hui rendus **avant** le flux, en réponse HTTP JSON. `retry_after` est e
 | Champ | Type | Obligatoire |
 |-------|------|-------------|
 | `type` | `refus` ou `panne` | oui |
-| `code` | `FOURNISSEUR_IA_INDISPONIBLE` ou `RECHERCHE_INDISPONIBLE` ou `SESSION_SUPPRIMEE` ou `SERVICE_INDISPONIBLE` ou `COMPTE_DESACTIVE` ou `CONNEXION_EXPIREE` ou `ERREUR_INTERNE` ou `REFUS_GARDE_FOU` ou `PII_CONFIRMATION_REQUISE` ou `RATE_LIMITED` | oui |
+| `code` | `FOURNISSEUR_IA_INDISPONIBLE` ou `RECHERCHE_INDISPONIBLE` ou `SESSION_SUPPRIMEE` ou `SERVICE_INDISPONIBLE` ou `COMPTE_DESACTIVE` ou `CONNEXION_EXPIREE` ou `ERREUR_INTERNE` ou `REFUS_GARDE_FOU` ou `PII_CONFIRMATION_REQUISE` ou `RATE_LIMITED` ou `IA_CREDIT_EPUISE` | oui |
 | `retry_after` | entier ou `null` | non (omis si absent) |
 <!-- FIN tableau-champs:erreur -->
 
@@ -141,9 +141,11 @@ Le client génère un UUID par question et le conserve tant que la question n'a 
 - **Refus** : la demande n'est pas traitée et rien n'est écrit. `422 REFUS_GARDE_FOU` (injection ou contenu inacceptable, corps identique pour toute catégorie),
   `422 PII_CONFIRMATION_REQUISE` (données personnelles détectées : le client renvoie la même question avec `pii_confirmee: true` après confirmation),
   `422 QUESTION_TROP_LONGUE`, `429 RATE_LIMITED` (avec `Retry-After`).
-- **Panne** : un fournisseur ou le serveur est indisponible. Avant le flux : `503 FOURNISSEUR_IA_INDISPONIBLE`, `503 SERVICE_INDISPONIBLE` ou
-  `503 AUTH_INDISPONIBLE` en JSON, rien d'écrit. Pendant le flux : événement `erreur` de type `panne` (`FOURNISSEUR_IA_INDISPONIBLE`,
-  `RECHERCHE_INDISPONIBLE`, `SERVICE_INDISPONIBLE`, `ERREUR_INTERNE`, ou l'un des trois échecs de vérification).
+- **Panne** : un fournisseur ou le serveur est indisponible. Avant le flux : `503 FOURNISSEUR_IA_INDISPONIBLE`, `503 IA_CREDIT_EPUISE`,
+  `503 SERVICE_INDISPONIBLE` ou `503 AUTH_INDISPONIBLE` en JSON, rien d'écrit. Pendant le flux : événement `erreur` de type `panne`
+  (`FOURNISSEUR_IA_INDISPONIBLE`, `IA_CREDIT_EPUISE`, `RECHERCHE_INDISPONIBLE`, `SERVICE_INDISPONIBLE`, `ERREUR_INTERNE`, ou l'un des trois
+  échecs de vérification). `IA_CREDIT_EPUISE` : le crédit du fournisseur d'IA est épuisé (tout `402`, ou un code de quota) ; aucun nouvel
+  essai, la panne dure jusqu'à la recharge du crédit.
 
 ## Réponses HTTP JSON qui précèdent le flux
 

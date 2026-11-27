@@ -5,7 +5,8 @@ sont fournis dans des blocs de données délimités par `chat.blocs.blocs_de_not
 tronqué à `plafond_passage`). La sortie est contrôlée ici, en échec fermé : note hors de 0..3, indice inconnu, indice
 dupliqué (toutes ses occurrences) ou passage manquant = 0 ; une sortie entièrement non conforme (`SortieNonConforme`
 après le nouvel essai) = 0 pour tous les passages. Seule l'indisponibilité du petit modèle lève
-`RerankerIndisponible`. Aucun texte de question ou de passage n'est journalisé.
+`RerankerIndisponible` (`RerankerQuotaEpuise` quand le crédit du fournisseur est épuisé). Aucun texte de question ou de
+passage n'est journalisé.
 """
 
 import logging
@@ -13,8 +14,8 @@ from collections import Counter
 from collections.abc import Sequence
 
 from app.modules.chat.blocs import blocs_de_notation
-from app.ports.llm_client import LLMClient, LLMIndisponible, SortieNonConforme
-from app.ports.reranker import RerankerIndisponible
+from app.ports.llm_client import LLMClient, LLMIndisponible, LLMQuotaEpuise, SortieNonConforme
+from app.ports.reranker import RerankerIndisponible, RerankerQuotaEpuise
 from app.ports.retriever import PassageTrouve
 from app.prompts import notation_v2
 
@@ -48,7 +49,10 @@ class RerankerPetitModele:
         except SortieNonConforme:
             journal.warning("Notation des passages : sortie non conforme, tous les passages comptent pour 0")
             return [0] * len(passages)
-        except LLMIndisponible as exc:  # dont LLMRefusDefinitif et LLMQuotaEpuise
+        except LLMQuotaEpuise:  # crédit épuisé : l'information traverse l'adaptateur (code `IA_CREDIT_EPUISE`)
+            journal.warning("Notation des passages impossible : crédit du fournisseur d'IA épuisé")
+            raise RerankerQuotaEpuise("Crédit du fournisseur épuisé") from None
+        except LLMIndisponible as exc:  # dont LLMRefusDefinitif
             journal.warning("Notation des passages impossible : %s", type(exc).__name__)
             raise RerankerIndisponible("Petit modèle indisponible") from None
         return notes_valides(brutes, len(passages))

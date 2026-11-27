@@ -286,6 +286,23 @@ describe("pannes en cours de flux", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
+  it("IA_CREDIT_EPUISE (crédit du fournisseur épuisé) : message vouvoyé, question gardée dans sa bulle, aucun « Renvoyer »", async () => {
+    const f = fluxControle();
+    await envoyerDansVue(f);
+    await f.evenement("erreur", { type: "panne", code: "IA_CREDIT_EPUISE" });
+    const alerte = screen.getByRole("alert");
+    expect(alerte.textContent).toContain(
+      "Ragsco est temporairement indisponible. Votre question est conservée, réessayez plus tard.",
+    );
+    expect(alerte.querySelector("svg")).toBeTruthy();
+    expect(alerte.innerHTML).not.toMatch(/red|destructive|danger/);
+    expect(renvoyerBtns()).toHaveLength(0);
+    const questions = screen.getAllByRole("article").filter((a) => a.getAttribute("aria-label") === "Votre question");
+    expect(questions).toHaveLength(1);
+    expect(questions[0].textContent).toContain(QUESTION);
+    expect(envoyerQuestion).toHaveBeenCalledTimes(1); // jamais rejoué automatiquement
+  });
+
   it("« Renvoyer » utilisable au clavier (Entrée) avec focus visible", async () => {
     const f = fluxControle();
     await envoyerDansVue(f);

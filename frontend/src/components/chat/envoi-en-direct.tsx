@@ -33,8 +33,10 @@ export interface ActionsPanne {
   occupe?: boolean;
 }
 
-// Codes de panne sans « Renvoyer » : un écran dédié prend le relais, ou le refus relève de l'epic 5.
+// Codes de panne sans « Renvoyer » : un écran dédié prend le relais, le refus relève de l'epic 5, ou la panne dure
+// (`IA_CREDIT_EPUISE` : crédit du fournisseur épuisé, la question reste dans sa bulle et l'étudiant la renverra plus tard).
 const CODES_SANS_RENVOI = new Set([
+  "IA_CREDIT_EPUISE",
   "CONNEXION_EXPIREE",
   "COMPTE_DESACTIVE",
   "SESSION_SUPPRIMEE",

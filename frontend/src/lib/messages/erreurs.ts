@@ -18,6 +18,8 @@ export const MESSAGES_ERREURS = {
   RATE_LIMITED: "Vous envoyez beaucoup de questions. Patientez quelques instants avant de réessayer.",
   // Envoi d'une question et flux de la Réponse (story 3.5) : la question reste conservée.
   FOURNISSEUR_IA_INDISPONIBLE: "La réponse n'a pas pu être générée. Votre question est conservée.",
+  // Crédit du fournisseur d'IA épuisé (2026-11-27) : panne durable, le message le dit honnêtement ; la question reste affichée.
+  IA_CREDIT_EPUISE: "Ragsco est temporairement indisponible. Votre question est conservée, réessayez plus tard.",
   RECHERCHE_INDISPONIBLE: "La recherche dans les cours est indisponible. Réessayez dans un instant.",
   FLUX_INTERROMPU: "La réponse n'a pas pu être générée. Votre question est conservée.",
   SESSION_SUPPRIMEE: "Cette session n'existe plus.",

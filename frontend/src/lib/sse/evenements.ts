@@ -56,6 +56,7 @@ export const CODES_ERREUR_FLUX = [
   "REFUS_GARDE_FOU",
   "PII_CONFIRMATION_REQUISE",
   "RATE_LIMITED",
+  "IA_CREDIT_EPUISE",
 ] as const;
 
 const ETAPES: readonly string[] = ["analyse", "recherche", "notation", "generation", "verification", "reprise"];

@@ -28,7 +28,7 @@ from app.modules.chat import pipeline as chat_pipeline
 from app.modules.chat.pipeline import PipelineReel, PortsPipeline
 from app.modules.guardrails import service as guardrails_service
 from app.modules.guardrails.evenements import MOTIFS_EVENEMENT, TYPE_AVEC_MOTIF, TYPES_EVENEMENT
-from app.ports.llm_client import ErreurLLM, FragmentReponse, Usage
+from app.ports.llm_client import ErreurLLM, FragmentReponse, LLMQuotaEpuise, Usage
 from app.ports.pipeline_reponse import ContexteSession, DemandeReponse, MessageContexte, ProductionSources
 from app.prompts import classification_question_v3, fondement_v4, notation_v2, reponse_v4, reponse_v5, reprise_reponse_v1
 from evals.trace import TraceEtapes, empreinte_configuration
@@ -400,7 +400,8 @@ class Rejeu:
             classification = await pipeline.classer(question, contexte)
         except ErreurLLM as exc:  # échec fermé : jamais d'acceptation par défaut
             trace.erreur = type(exc).__name__
-            return self._resultat(trace, "erreur", code_erreur="FOURNISSEUR_IA_INDISPONIBLE")
+            code = "IA_CREDIT_EPUISE" if isinstance(exc, LLMQuotaEpuise) else "FOURNISSEUR_IA_INDISPONIBLE"  # comme `chat.service`
+            return self._resultat(trace, "erreur", code_erreur=code)
         garde = ports.garde_fous
         type_refus = guardrails_service.type_de_refus(classification, garde)
         if type_refus is not None:

@@ -14,7 +14,8 @@ et de `passages`. Déroulement d'un Document :
    `contenu_suspect` écrits dans UNE transaction (verrou `FOR SHARE`, tentative courante).
 4. Fin en UNE transaction (`termine`, suppression des passages des autres tentatives, `contenu_suspect`
    recalculé) puis, au mieux, suppression des images au-delà du nombre de pages ; ou `echec` avec un code
-   (passages de la tentative supprimés dans la même transaction). Le fichier original n'est jamais supprimé.
+   (passages de la tentative supprimés dans la même transaction). Le fichier original n'est jamais supprimé. Crédit du
+   fournisseur d'IA épuisé (vision, classification ou embeddings, aucun nouvel essai) : code `IA_CREDIT_EPUISE`.
 5. Après `termine` (couverture par le cours, 2026-11-24) : UN appel du petit modèle sur le début du Document (texte natif et
    descriptions de la vision des premières pages, plafonné) produit titre, résumé et mots-clés (`service.generer_metadonnees`,
    prompt `metadonnees_document_v1`), recalculés à chaque réindexation. Tâche de fond au mieux, HORS du créneau d'indexation (le
@@ -41,9 +42,9 @@ from app.core.config import Settings
 from app.modules.documents import decoupage, repository, service
 from app.modules.documents.service import chemin_original
 from app.ports.document_parser import DocumentParser, FichierIllisible
-from app.ports.embedder import Embedder, ErreurEmbedder
+from app.ports.embedder import Embedder, EmbedderQuotaEpuise, ErreurEmbedder
 from app.ports.file_storage import FileStorage, ObjetIntrouvable, StockageIndisponible
-from app.ports.llm_client import ErreurLLM, LLMClient, SortieNonConforme
+from app.ports.llm_client import ErreurLLM, LLMClient, LLMQuotaEpuise, SortieNonConforme
 from app.ports.page_renderer import ErreurRendu, PageRenderer
 
 journal = logging.getLogger("app.indexation")
@@ -62,6 +63,7 @@ AUCUN_TEXTE = "AUCUN_TEXTE"
 FICHIER_ILLISIBLE = "FICHIER_ILLISIBLE"
 NOMBRE_PAGES_EXCEDE = "NOMBRE_PAGES_EXCEDE"
 FOURNISSEUR_IA_INDISPONIBLE = "FOURNISSEUR_IA_INDISPONIBLE"
+IA_CREDIT_EPUISE = "IA_CREDIT_EPUISE"  # crédit du fournisseur épuisé (vision, classification, embeddings) : recharger puis relancer
 VISION_INDISPONIBLE = "VISION_INDISPONIBLE"
 INDEXATION_DELAI_DEPASSE = "INDEXATION_DELAI_DEPASSE"
 ERREUR_INTERNE = "ERREUR_INTERNE"
@@ -509,6 +511,8 @@ class Indexeur:
         (déjà joué par l'adaptateur) : `VISION_INDISPONIBLE`, tout le Document échoue."""
         try:
             description = await self._llm.decrire_page(image)
+        except LLMQuotaEpuise:  # crédit épuisé (aucun nouvel essai) : code dédié, message d'administration clair
+            raise _EchecIndexation(IA_CREDIT_EPUISE) from None
         except ErreurLLM:  # LLMIndisponible ou SortieNonConforme
             raise _EchecIndexation(VISION_INDISPONIBLE) from None
         return decoupage.assainir(description)[: self._r.llm_description_max_caracteres].strip()
@@ -521,6 +525,8 @@ class Indexeur:
             return await self._llm.classifier(texte) != "ok"
         except SortieNonConforme:
             return True
+        except LLMQuotaEpuise:
+            raise _EchecIndexation(IA_CREDIT_EPUISE) from None
         except ErreurLLM:
             raise _EchecIndexation(FOURNISSEUR_IA_INDISPONIBLE) from None
 
@@ -589,6 +595,8 @@ class Indexeur:
             controler()
             try:
                 recus = await self._embedder.vectoriser(lot)
+            except EmbedderQuotaEpuise:
+                raise _EchecIndexation(IA_CREDIT_EPUISE) from None
             except ErreurEmbedder:
                 raise _EchecIndexation(FOURNISSEUR_IA_INDISPONIBLE) from None
             controler()

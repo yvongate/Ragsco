@@ -16,7 +16,7 @@ from typing import Callable
 
 import pytest
 
-from app.ports.embedder import EmbedderIndisponible
+from app.ports.embedder import EmbedderIndisponible, EmbedderQuotaEpuise
 from app.ports.llm_client import LLMIndisponible, LLMQuotaEpuise
 from app.ports.web_search import WebSearchIndisponible
 from tests.fakes.embedder_faux import FauxEmbedder
@@ -107,7 +107,7 @@ CAS = [
                      verifier=lambda b: _egal(b.llm.tentatives_reecriture, 2)), id="petit_modele.sortie_non_conforme", marks=pytest.mark.matrice("petit_modele.sortie_non_conforme")),
     pytest.param(Cas("FOURNISSEUR_IA_INDISPONIBLE", 503, stall=15.0, fabrique=lambda: {"llm": _llm(sorties_reecriture=[3600.0])}, reparer=REPARE_REECRITURE,
                      verifier=lambda b: _borne(b.llm.tentatives_reecriture, 2)), id="petit_modele.delai_15s", marks=pytest.mark.matrice("petit_modele.delai_15s")),
-    pytest.param(Cas("FOURNISSEUR_IA_INDISPONIBLE", 503, fabrique=lambda: {"llm": _llm(sorties_reecriture=[LLMQuotaEpuise("quota")])}, reparer=REPARE_REECRITURE,
+    pytest.param(Cas("IA_CREDIT_EPUISE", 503, fabrique=lambda: {"llm": _llm(sorties_reecriture=[LLMQuotaEpuise("quota")])}, reparer=REPARE_REECRITURE,
                      verifier=lambda b: _egal(b.llm.tentatives_reecriture, 1)), id="petit_modele.quota", marks=pytest.mark.matrice("petit_modele.quota")),
     pytest.param(Cas("FOURNISSEUR_IA_INDISPONIBLE", 503, suivi=True, reparer=REPARE_REECRITURE, verifier=lambda b: _borne(b.llm.tentatives_reecriture, 1)),
                  id="petit_modele.reecriture_avec_contexte", marks=pytest.mark.matrice("petit_modele.reecriture_avec_contexte")),
@@ -121,9 +121,14 @@ CAS = [
     pytest.param(Cas("FOURNISSEUR_IA_INDISPONIBLE", stall=15.0, fabrique=lambda: {"llm": _llm(sorties_notation=[3600.0]), "retriever": _trois()},
                      reparer=_remettre(**{"llm.sorties_notation": None, "llm.tentatives_notation": 0}), verifier=lambda b: _egal(b.llm.appels_flux, [])),
                  id="notation.delai_15s", marks=pytest.mark.matrice("notation.delai_15s")),
+    pytest.param(Cas("IA_CREDIT_EPUISE", fabrique=lambda: {"llm": _llm(sorties_notation=[LLMQuotaEpuise("quota")]), "retriever": _trois()},
+                     reparer=_remettre(**{"llm.sorties_notation": None}), verifier=lambda b: (_egal(b.llm.tentatives_notation, 1), _egal(b.llm.appels_flux, []))),
+                 id="notation.credit_epuise", marks=pytest.mark.matrice("notation.credit_epuise")),
     # --- embeddings et pgvector : panne, aucune réponse inventée
     pytest.param(Cas("RECHERCHE_INDISPONIBLE", fabrique=lambda: {"embedder": _embedder(echec=EmbedderIndisponible("hs"))}, reparer=_remettre(**{"embedder.echec": None}),
                      verifier=lambda b: _egal(b.llm.appels_flux, [])), id="embeddings.indisponible", marks=pytest.mark.matrice("embeddings.indisponible")),
+    pytest.param(Cas("IA_CREDIT_EPUISE", fabrique=lambda: {"embedder": _embedder(echec=EmbedderQuotaEpuise("quota"))}, reparer=_remettre(**{"embedder.echec": None}),
+                     verifier=lambda b: (_egal(len(b.embedder.appels), 1), _egal(b.llm.appels_flux, []))), id="embeddings.credit_epuise", marks=pytest.mark.matrice("embeddings.credit_epuise")),
     pytest.param(Cas("RECHERCHE_INDISPONIBLE", stall=10.0, fabrique=lambda: {"embedder": _embedder(avant_appel=_bloque)}, reparer=_remettre(**{"embedder.avant_appel": None}),
                      verifier=lambda b: _borne(len(b.embedder.appels), 2)), id="embeddings.delai_10s", marks=pytest.mark.matrice("embeddings.delai_10s")),
     pytest.param(Cas("RECHERCHE_INDISPONIBLE", fabrique=lambda: {"retriever": _trois(pannes=[panne_recherche(), panne_recherche()])}, reparer=_remettre(**{"retriever.pannes": []}),
@@ -143,7 +148,7 @@ CAS = [
                      verifier=lambda b: _egal(len(b.llm.appels_flux), 2)), id="generation.premier_jeton_20s", marks=pytest.mark.matrice("generation.premier_jeton_20s")),
     pytest.param(Cas("FOURNISSEUR_IA_INDISPONIBLE", texte="Début de réponse", fabrique=lambda: _generation(scenarios_flux=[["Début ", "de réponse", LLMIndisponible("coupure")]]),
                      reparer=_remettre(**{"llm.scenarios_flux": []}), verifier=lambda b: _egal(len(b.llm.appels_flux), 1)), id="generation.coupure_en_cours_de_flux", marks=pytest.mark.matrice("generation.coupure_en_cours_de_flux")),
-    pytest.param(Cas("FOURNISSEUR_IA_INDISPONIBLE", fabrique=lambda: _generation(scenarios_flux=[[LLMQuotaEpuise("quota")]]), reparer=_remettre(**{"llm.scenarios_flux": []}),
+    pytest.param(Cas("IA_CREDIT_EPUISE", fabrique=lambda: _generation(scenarios_flux=[[LLMQuotaEpuise("quota")]]), reparer=_remettre(**{"llm.scenarios_flux": []}),
                      verifier=lambda b: _egal(len(b.llm.appels_flux), 1)), id="generation.quota", marks=pytest.mark.matrice("generation.quota")),
     # --- contrôle de sortie : échec fermé, retrait `verification_indisponible`, jamais « vérifié »
     pytest.param(Cas(message="retiree", motif="verification_indisponible", renvoi=False, stall=15.0, fin=NON_RETRAIT, fabrique=lambda: _generation(sorties_fondement=[3600.0]),

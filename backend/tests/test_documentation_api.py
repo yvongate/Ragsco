@@ -296,7 +296,8 @@ def test_codes_les_codes_de_l_evenement_erreur_et_de_l_indexation_sont_ceux_de_l
     from app.modules.documents import indexation
 
     indexes = {v for k, v in vars(indexation).items() if k.isupper() and v == k and k != "ERREUR_INTERNE" and k != "FOURNISSEUR_IA_INDISPONIBLE"}
-    assert indexes == {c for c, e in CODES_ERREUR.items() if e.origine == ORIGINE_INDEXATION}
+    assert indexes == {c for c, e in CODES_ERREUR.items() if ORIGINE_INDEXATION in e.origine}
+    assert "IA_CREDIT_EPUISE" in indexes  # crédit épuisé : déclaré comme code de Document, sans exclusion
 
 
 def test_codes_le_document_erreurs_est_a_jour_et_liste_chaque_code():

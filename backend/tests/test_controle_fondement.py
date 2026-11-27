@@ -1218,8 +1218,8 @@ def test_reprise_apres_un_seul_avis_quand_le_second_est_coupe_ou_en_echec():
 
 @pytest.mark.parametrize(
     "seconde",
-    [[LLMIndisponible("hs")], [LLMQuotaEpuise("quota")], [RuntimeError("bug")], [3600], ["début ", LLMIndisponible("coupure")]],
-    ids=["indisponible", "quota", "exception", "delai", "coupure"],
+    [[LLMIndisponible("hs")], [RuntimeError("bug")], [3600], ["début ", LLMIndisponible("coupure")]],
+    ids=["indisponible", "exception", "delai", "coupure"],
 )
 def test_reprise_en_panne_de_generation_retire_sources_insuffisantes(seconde):
     controleur = ControleurSequence(NON, NON)
@@ -1228,6 +1228,18 @@ def test_reprise_en_panne_de_generation_retire_sources_insuffisantes(seconde):
     assert motif_de(evenements) == "sources_insuffisantes" and evenements[-1].donnees["statut"] == "retiree"
     assert traces["regeneration"] == "panne" and traces["motif_retrait"] == "sources_insuffisantes"
     assert traces["verdict_fondement"] == (False, (2,)) and traces["sources"] == () and len(controleur.appels) == 2
+
+
+def test_reprise_credit_epuise_erreur_ia_credit_epuise_sans_nouvel_essai():
+    """Crédit épuisé à la reprise (spec 402) : code durable `IA_CREDIT_EPUISE`, pas de retrait du pipeline (`chat.service` écrit
+    la Réponse refusée `retiree`), un seul appel de reprise, traces du refus versées."""
+    llm, controleur = llm_reprise(LLMQuotaEpuise("quota")), ControleurSequence(NON, NON)
+    evenements, traces = reprendre(llm, controleur)
+    assert noms(evenements)[-1] == "erreur" and "retrait" not in noms(evenements) and "fin" not in noms(evenements)
+    assert evenements[-1].donnees == {"type": "panne", "code": "IA_CREDIT_EPUISE"}
+    assert len(llm.appels_flux) == 2 and len(controleur.appels) == 2
+    assert traces["regeneration"] == "panne" and traces["motif_retrait"] == "sources_insuffisantes"
+    assert traces["verdict_fondement"] == (False, (2,)) and traces["sources"] == ()
 
 
 @pytest.mark.parametrize("panne", [FondementIndisponible("hs"), RuntimeError("bug"), 5.0], ids=["indisponible", "exception", "delai"])
@@ -1331,6 +1343,8 @@ class PipelineEnReprise(PipelineEnControle):
         yield EvenementSSE("jeton", {"texte": "REPRISE-PARTIELLE "})
         if self.suite == "erreur":
             yield EvenementSSE("erreur", {"type": "panne", "code": "FOURNISSEUR_IA_INDISPONIBLE"})
+        elif self.suite == "credit":
+            yield EvenementSSE("erreur", {"type": "panne", "code": "IA_CREDIT_EPUISE"})
         elif self.suite == "exception":
             raise RuntimeError("bug")
         elif self.suite == "invalide":
@@ -1374,6 +1388,16 @@ def test_delai_ou_panne_apres_un_premier_refus_retrait_puis_fin(fabrique, suite)
     assert evenements[-2][1]["motif"] == "sources_insuffisantes"
     assert evenements[-1][1]["statut"] == "retiree" and evenements[-1][1]["web_non_consulte"] is True
     assert ligne_de_reprise(banc.dsn) == RETIREE_APRES_REFUS
+    assert lire(banc.dsn, "SELECT count(*) FROM sources_citees") == [(0,)]
+
+
+def test_credit_epuise_pendant_la_reprise_ecrit_retiree_et_emet_le_code(fabrique, erreurs_comptees):
+    """Spec 402 : la Réponse refusée est écrite `retiree` (vide, comptée en panne), l'Étudiant reçoit `IA_CREDIT_EPUISE`."""
+    banc = fabrique(PipelineEnReprise("credit"))
+    evenements = evenements_http(envoyer(banc, creer(banc), QUESTION))
+    assert evenements[-1] == ("erreur", {"type": "panne", "code": "IA_CREDIT_EPUISE"})
+    assert "retrait" not in [n for n, _ in evenements] and "fin" not in [n for n, _ in evenements]
+    assert ligne_de_reprise(banc.dsn) == RETIREE_APRES_REFUS and len(erreurs_comptees) == 1
     assert lire(banc.dsn, "SELECT count(*) FROM sources_citees") == [(0,)]
 
 

@@ -224,6 +224,7 @@ function demanderConfirmationPii(c: AbortController, sessionId: string, id: stri
 // « Renvoyer » (même `client_message_id`, même contenu) au lieu d'être remise dans le compositeur.
 const CODES_RENVOYABLES = new Set([
   "FOURNISSEUR_IA_INDISPONIBLE",
+  "IA_CREDIT_EPUISE", // crédit épuisé : question gardée dans sa bulle, jamais rejouée, sans « Renvoyer » (`CODES_SANS_RENVOI`)
   "RECHERCHE_INDISPONIBLE",
   "SERVICE_INDISPONIBLE",
   "AUTH_INDISPONIBLE",

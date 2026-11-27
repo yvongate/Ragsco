@@ -14,6 +14,10 @@ class RerankerIndisponible(Exception):
     """Le petit modèle est indisponible (après le nouvel essai) : la question reste conservée (panne côté flux)."""
 
 
+class RerankerQuotaEpuise(RerankerIndisponible):
+    """Crédit du fournisseur du petit modèle épuisé (`LLMQuotaEpuise`, sans nouvel essai) : code `IA_CREDIT_EPUISE`."""
+
+
 class Reranker(Protocol):
     async def noter(self, question: str, passages: Sequence[PassageTrouve]) -> list[int]:
         """Note de 0 à 3 de chaque passage (même ordre, même longueur que `passages`), en UN appel au petit modèle.

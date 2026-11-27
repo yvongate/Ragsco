@@ -40,7 +40,13 @@ class LLMRefusDefinitif(LLMIndisponible):
 
 
 class LLMQuotaEpuise(LLMRefusDefinitif):
-    """Quota ou facturation du fournisseur épuisé : inutile de réessayer (même code d'erreur pour l'utilisateur)."""
+    """Crédit, quota ou facturation du fournisseur épuisé (tout `402`, ou `403`/`429` portant un code de quota) : inutile de
+    réessayer. Code dédié pour l'utilisateur : `IA_CREDIT_EPUISE` (la panne dure jusqu'à la recharge du crédit)."""
+
+
+# Ligne d'erreur explicite (aucune donnée) écrite par les adaptateurs quand le crédit du fournisseur est épuisé : signal de
+# l'Administrateur (journal seulement). Garde le mot « Quota » (journaux existants) et nomme le crédit épuisé.
+JOURNAL_CREDIT_EPUISE = "Quota ou facturation épuisé : crédit du fournisseur d'IA épuisé (%s, statut %s), recharger le crédit"
 
 
 class SortieNonConforme(ErreurLLM):

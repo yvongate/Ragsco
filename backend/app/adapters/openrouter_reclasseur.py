@@ -7,16 +7,23 @@ Validation stricte : liste non vide, chaque `index` entier dans la plage et sans
 fini, au moins `min(top_n, nombre de documents)` résultats ; sinon `ReclasseurIndisponible`. Indices renvoyés par score
 décroissant (ordre de la réponse à score égal). AUCUN nouvel essai (le délai de la question compte plus), y compris sur 429.
 Clé absente : `ReclasseurIndisponible` sans rien envoyer. Ni la clé, ni la question, ni les passages, ni le détail d'une
-exception ne sont journalisés ou renvoyés : les messages d'erreur ne portent qu'un type d'erreur ou un statut HTTP.
+exception ne sont journalisés ou renvoyés : les messages d'erreur ne portent qu'un type d'erreur ou un statut HTTP. Un crédit
+du fournisseur épuisé (`est_quota` : tout 402, ou 403/429 portant un code de quota) écrit en plus une ligne d'erreur explicite,
+sans donnée.
 """
 
 import asyncio
+import logging
 import math
 from collections.abc import Sequence
 
 import httpx
 
+from app.adapters.openai_llm_client import est_quota
+from app.ports.llm_client import JOURNAL_CREDIT_EPUISE
 from app.ports.reclasseur import ReclasseurIndisponible
+
+journal = logging.getLogger("app.chat")
 
 DELAI_SECONDES = 6.0
 LIMITES = httpx.Limits(max_connections=5, max_keepalive_connections=2)
@@ -83,6 +90,8 @@ class OpenRouterReclasseur:
         except Exception as exc:  # délai, réseau ; CancelledError n'est pas interceptée ; le détail peut citer la requête
             raise ReclasseurIndisponible(type(exc).__name__) from None
         if not reponse.is_success:
+            if est_quota(reponse):  # crédit épuisé (tout 402, ou 403/429 portant un code de quota) : signal de l'Administrateur ; le pipeline continue sans reclassement
+                journal.error(JOURNAL_CREDIT_EPUISE, "reclassement", reponse.status_code)
             raise ReclasseurIndisponible(f"statut {reponse.status_code}")
         try:
             return lire_classement(reponse.json(), len(textes), garder)

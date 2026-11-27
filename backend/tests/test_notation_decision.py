@@ -779,13 +779,20 @@ def test_reranker_defaillant_none_non_iterable_ou_type_error_donne_la_panne_du_f
     assert faux.llm.appels_flux == []
 
 
-@pytest.mark.parametrize("panne", [LLMIndisponible("hs"), LLMRefusDefinitif("refus"), LLMQuotaEpuise("quota")])
-def test_petit_modele_indisponible_erreur_panne_sans_generation(panne):
+@pytest.mark.parametrize(
+    "panne, attendu",
+    [
+        (LLMIndisponible("hs"), PANNE_IA),
+        (LLMRefusDefinitif("refus"), PANNE_IA),
+        (LLMQuotaEpuise("quota"), ("erreur", {"type": "panne", "code": "IA_CREDIT_EPUISE"})),  # 2026-11-27 : code dédié
+    ],
+)
+def test_petit_modele_indisponible_erreur_panne_sans_generation(panne, attendu):
     llm = llm_notation(panne)
     faux = faire_ports(llm=llm)
     evenements = lancer(faux)
-    assert evenements == [("etape", {"etape": "recherche", "nb_documents": 1}), PANNE_IA]
-    assert llm.appels_flux == []
+    assert evenements == [("etape", {"etape": "recherche", "nb_documents": 1}), attendu]
+    assert llm.appels_flux == [] and llm.tentatives_notation == 1
 
 
 def test_reranker_en_panne_erreur_panne():

@@ -16,8 +16,9 @@ finalisé `ok`, vide, avec ces deux valeurs). La décision `mixte` génère comm
 prompt ne mentionne aucune recherche web (le complément web est branché à la story 3.11). Pannes (événement `erreur`,
 jamais de réponse inventée) : `RECHERCHE_INDISPONIBLE` (Embedder ou pgvector au-delà du délai, après un nouvel essai) ;
 `FOURNISSEUR_IA_INDISPONIBLE` (petit modèle de notation indisponible après son nouvel essai, aucun premier jeton dans le
-délai après un nouvel essai, quota, coupure du flux : le texte déjà émis est conservé par `chat.service`, message
-`erreur`).
+délai après un nouvel essai, coupure du flux : le texte déjà émis est conservé par `chat.service`, message
+`erreur`) ; `IA_CREDIT_EPUISE` (crédit du fournisseur épuisé, tout `402` ou quota, à l'embedding, à la notation ou à la
+génération : aucun nouvel essai, même traitement qu'une panne).
 
 Reranker croisé (facultatif, `PortsPipeline.reclasseur`, câblé par `main` quand `Settings.reranker_actif`) : après l'écart
 des instructions déguisées (story 5.9) et AVANT la notation, le port `Reclasseur` reclasse les passages restants (texte plafonné
@@ -152,7 +153,7 @@ from app.modules.chat.schemas import (
     RetraitEvenement,
     charge,
 )
-from app.ports.embedder import Embedder, EmbedderIndisponible
+from app.ports.embedder import Embedder, EmbedderIndisponible, EmbedderQuotaEpuise
 from app.ports.grounding_checker import PLAFOND_REPONSE, ExtraitCite, FondementIndisponible, GroundingChecker
 from app.ports.llm_client import (
     Classification,
@@ -174,7 +175,7 @@ from app.ports.pipeline_reponse import (
 )
 from app.ports.reclasseur import Reclasseur, ReclasseurIndisponible
 from app.ports.redactor import Redactor
-from app.ports.reranker import Reranker, RerankerIndisponible
+from app.ports.reranker import Reranker, RerankerIndisponible, RerankerQuotaEpuise
 from app.ports.retriever import PassageTrouve, RechercheIndisponible, Retriever
 from app.ports.web_search import ResultatWeb, WebSearch, couper, domaine_de, est_coupe
 from app.modules.chat.images_pages import LecteurImage, charger_images, choisir_pages
@@ -333,6 +334,15 @@ def _evenement(nom: str, donnees: dict) -> EvenementSSE:
 
 def _panne(code: str) -> EvenementSSE:
     return _evenement("erreur", charge(ErreurEvenement(type="panne", code=code)))  # type: ignore[arg-type]
+
+
+IA_CREDIT_EPUISE = "IA_CREDIT_EPUISE"  # crédit du fournisseur d'IA épuisé (402, ou quota) : panne durable, question conservée
+
+
+def _code_panne_ia(exc: BaseException) -> str:
+    """Code de l'événement `erreur` d'un modèle indisponible : `IA_CREDIT_EPUISE` pour un crédit épuisé, sinon la panne
+    passagère `FOURNISSEUR_IA_INDISPONIBLE`."""
+    return IA_CREDIT_EPUISE if isinstance(exc, LLMQuotaEpuise) else "FOURNISSEUR_IA_INDISPONIBLE"
 
 
 Decision = Literal["cours", "mixte", "web"]
@@ -871,6 +881,9 @@ async def executer(
             reglages.delai_recherche,
             ESSAIS_RETRIEVER,
         )
+    except EmbedderQuotaEpuise:  # crédit du fournisseur épuisé (aucun nouvel essai) : panne durable, code dédié
+        yield _panne(IA_CREDIT_EPUISE)
+        return
     except (TimeoutError, RechercheIndisponible, EmbedderIndisponible):
         yield _panne("RECHERCHE_INDISPONIBLE")
         return
@@ -907,6 +920,10 @@ async def executer(
         async with asyncio.timeout(2 * reglages.delai_notation + reglages.marge_notation):
             notes_brutes = await ports.notateur.noter(question_de_recherche, trouves)
         notes = notes_conformes(notes_brutes, len(trouves))
+    except RerankerQuotaEpuise:
+        journal.warning("Notation des passages indisponible : crédit du fournisseur d'IA épuisé")
+        yield _panne(IA_CREDIT_EPUISE)
+        return
     except (TimeoutError, RerankerIndisponible, TypeError):  # TypeError : Reranker défaillant (None, non itérable)
         journal.warning("Notation des passages indisponible")
         yield _panne("FOURNISSEUR_IA_INDISPONIBLE")  # question conservée, jamais d'échec ouvert
@@ -1215,16 +1232,16 @@ async def _repondre(
             flux, lus = await _ouvrir_generation(
                 ports.llm, prompt.SYSTEME, utilisateur, reglages.delai_premier_jeton, reglages.max_tokens_generation
             )
-    except LLMIndisponible:  # dont LLMRefusDefinitif et LLMQuotaEpuise : même code pour l'utilisateur
-        yield _panne("FOURNISSEUR_IA_INDISPONIBLE")
+    except LLMIndisponible as exc:  # dont LLMRefusDefinitif ; LLMQuotaEpuise : code dédié `IA_CREDIT_EPUISE`
+        yield _panne(_code_panne_ia(exc))
         return
     generation = _Generation()
     try:
         async with contextlib.aclosing(_diffuser(flux, lus, ports.controle, generation)) as diffusion:
             async for evenement in diffusion:
                 yield evenement
-    except LLMIndisponible:  # coupure en cours de flux : le texte déjà émis est conservé par `chat.service`
-        yield _panne("FOURNISSEUR_IA_INDISPONIBLE")
+    except LLMIndisponible as exc:  # coupure en cours de flux : le texte déjà émis est conservé par `chat.service`
+        yield _panne(_code_panne_ia(exc))
         return
     if generation.fuite:
         _tracer(traceur, "motif_retrait", MOTIF_NON_CONFORME)
@@ -1298,7 +1315,8 @@ async def _reprendre(
     TOUS les contrôles de nouveau. `etape` `reprise` d'abord : le client efface le texte affiché et `chat.service` remet à
     zéro le texte accumulé (l'événement porte en interne `RepriseGeneration`, de quoi retirer la Réponse si le flux échoue
     ensuite). ÉCHEC FERMÉ : toute panne (génération, premier jeton hors délai, coupure, second contrôle indisponible) retire
-    la Réponse avec `sources_insuffisantes`, jamais un événement `erreur`. Trace sans texte `regeneration` : `reussie`,
+    la Réponse avec `sources_insuffisantes`, jamais un événement `erreur`, SAUF le crédit épuisé (`LLMQuotaEpuise`) : événement
+    `erreur` `IA_CREDIT_EPUISE`, et `chat.service` écrit la Réponse refusée `retiree` (vide, `sources_insuffisantes`). Trace sans texte `regeneration` : `reussie`,
     `echec_controle` ou `panne` (les traces des contrôles sont alors celles du refus), aussi journalisée sans texte. Une
     nouvelle Réponse n'est acceptée qu'avec un verdict de fondement favorable : sans Source de cours (`mixte_sans_cours`
     compris) ou identique au texte refusé aux blancs et à la casse près (contrôleur non appelé), elle est retirée. Aucun
@@ -1333,6 +1351,14 @@ async def _reprendre(
             production = _produire_et_tracer(
                 traceur, generation.brut, passages, question_de_recherche, reglages.plafond_passage, resultats_web
             )
+    except LLMQuotaEpuise:  # crédit du fournisseur épuisé (aucun nouvel essai) : même code qu'à la première génération
+        journal.warning("Régénération après refus en échec : crédit du fournisseur d'IA épuisé")
+        traces_du_refus.verser(traceur)
+        _tracer(traceur, "sources", ())
+        _tracer(traceur, "motif_retrait", MOTIF_SOURCES)  # motif écrit par `chat.service` avec la Réponse refusée
+        _issue("panne")
+        yield _panne(IA_CREDIT_EPUISE)  # `chat.service` écrit la Réponse refusée `retiree` (vide) puis émet ce code
+        return
     except Exception as exc:  # CancelledError n'est pas interceptée
         attendue = isinstance(exc, (LLMIndisponible, TimeoutError))
         journal.log(

@@ -218,6 +218,23 @@ describe("envoi depuis l'Accueil", () => {
     expect(envoyerQuestion.mock.calls[1][1].contenu).toBe(QUESTION);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Renvoyer" })).toBeNull());
   });
+
+  it("503 IA_CREDIT_EPUISE avant le flux (crédit épuisé) : message honnête, question gardée dans sa bulle, jamais rejoué", async () => {
+    creerSession.mockResolvedValue({ id: A, titre: null, cree_le: "" });
+    envoyerQuestion.mockRejectedValueOnce(new ErreurApi("IA_CREDIT_EPUISE", 503));
+    const accueil = render(<AccueilConnecte />);
+    saisir(QUESTION);
+    envoyerClic();
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/session/${A}`));
+    accueil.unmount();
+    render(<VueSession sessionId={A} />);
+    const alerte = await screen.findByRole("alert");
+    expect(alerte.textContent).toContain("Ragsco est temporairement indisponible. Votre question est conservée, réessayez plus tard.");
+    expect(alerte.textContent).not.toContain("La réponse n'a pas pu être générée");
+    expect(screen.getAllByRole("article")[0].textContent).toBe(QUESTION); // question conservée
+    expect(screen.queryByRole("button", { name: "Renvoyer" })).toBeNull(); // panne durable : l'Étudiant renverra plus tard
+    expect(envoyerQuestion).toHaveBeenCalledTimes(1); // aucun rejeu automatique
+  });
 });
 
 describe("échec avant le flux sur la page de Session", () => {
@@ -394,9 +411,10 @@ describe("événements de fin et d'erreur du flux", () => {
   it.each([
     ["FOURNISSEUR_IA_INDISPONIBLE", "La réponse n'a pas pu être générée. Votre question est conservée."],
     ["RECHERCHE_INDISPONIBLE", "La recherche dans les cours est indisponible. Réessayez dans un instant."],
+    ["IA_CREDIT_EPUISE", "Ragsco est temporairement indisponible. Votre question est conservée, réessayez plus tard."],
     ["ERREUR_INTERNE", MESSAGES_ERREURS.ERREUR_INTERNE],
     ["CODE_INCONNU", MESSAGE_REPLI],
-  ])("panne %s dans le flux : message par code, avertissement sans rouge, « Renvoyer » (story 3.13)", async (code, texte) => {
+  ])("panne %s dans le flux : message par code, avertissement sans rouge, « Renvoyer » sauf crédit épuisé (story 3.13)", async (code, texte) => {
     const f = fluxControle();
     await ouvrirSessionDepuisAccueil(f);
     await f.jeton("Début de répon");
@@ -406,7 +424,8 @@ describe("événements de fin et d'erreur du flux", () => {
     expect(alerte.querySelector("svg")).toBeTruthy();
     expect(alerte.innerHTML).not.toMatch(/red|destructive|danger/);
     expect(screen.getByText("Début de répon")).toBeTruthy(); // texte déjà reçu conservé
-    expect(screen.getAllByRole("button", { name: "Renvoyer" })).toHaveLength(1); // un seul bouton principal par zone
+    // Un seul bouton principal par zone ; aucun pour le crédit épuisé (panne durable, l'Étudiant renverra plus tard).
+    expect(screen.queryAllByRole("button", { name: "Renvoyer" })).toHaveLength(code === "IA_CREDIT_EPUISE" ? 0 : 1);
     expect(screen.queryAllByTestId("point-attente")).toHaveLength(0);
     saisir("Suite");
     expect(bouton().getAttribute("aria-disabled")).toBeNull();

@@ -96,6 +96,7 @@ class ErreurEvenement(_Evenement):
         "REFUS_GARDE_FOU",
         "PII_CONFIRMATION_REQUISE",
         "RATE_LIMITED",
+        "IA_CREDIT_EPUISE",  # 2026-11-27 : crédit du fournisseur d'IA épuisé (402 ou quota), panne durable, question conservée
     ]
     retry_after: int | None = None
 

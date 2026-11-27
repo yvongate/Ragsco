@@ -8,7 +8,7 @@ Toute erreur HTTP de l'API est un objet JSON `{code, message, retry_after?, deta
 affiche toujours le texte français de `frontend/src/lib/messages/` indexé par `code` (colonne « Texte affiché »), jamais le `message` du serveur.
 Un code inconnu du client reçoit le texte de repli générique.
 
-47 codes. Origines : `route` (réponse HTTP JSON), `événement erreur` (flux SSE), `champ code_erreur d'un Document`
+48 codes. Origines : `route` (réponse HTTP JSON), `événement erreur` (flux SSE), `champ code_erreur d'un Document`
 (échec d'indexation lu dans le détail d'un Document), `champ issue de l'événement fin` (aveu, pas une erreur), `interface` (code propre au client).
 
 | Code | Statut HTTP | Origine | Comportement attendu du client | Texte affiché (fichier de `lib/messages/`) |
@@ -36,6 +36,7 @@ Un code inconnu du client reçoit le texte de repli générique.
 | `FORMAT_NON_PRIS_EN_CHARGE` | 415 | route | Afficher le texte, sans action de reprise | « Format non pris en charge. » (`documents.ts`) |
 | `FOURNISSEUR_IA_INDISPONIBLE` | 503 | route et événement erreur | Afficher le texte, proposer « Renvoyer » (la question est conservée) | « La réponse n'a pas pu être générée. Votre question est conservée. » (`erreurs.ts`) |
 | `HORS_CADRE` | 422 | route | Afficher le texte, laisser reformuler ou corriger la saisie | « Cette question sort du cadre du cours. Reformulez-la à partir d'un chapitre. » (`erreurs.ts`) |
+| `IA_CREDIT_EPUISE` | 503 | route, événement erreur et champ code_erreur d'un Document | Afficher le texte (indisponibilité durable), la question est conservée, sans « Renvoyer » ; Document : recharger le crédit puis relancer l'indexation | « Ragsco est temporairement indisponible. Votre question est conservée, réessayez plus tard. » (`erreurs.ts`) |
 | `IMAGE_INTROUVABLE` | 404 | route | Afficher le texte, sans action de reprise | « Cette image n'est plus disponible. » (`erreurs.ts`) |
 | `INDEXATION_DELAI_DEPASSE` | - | champ code_erreur d'un Document | Afficher le motif ; relance possible | « L'indexation a pris trop de temps et a été arrêtée. » (`documents.ts`) |
 | `INDEXATION_NON_RELANCABLE` | 409 | route | Afficher le texte, sans action de reprise | « Cette indexation n'est pas relançable dans son état actuel. » (`detail-document.ts`) |

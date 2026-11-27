@@ -34,6 +34,7 @@ ORIGINE_ROUTE = "route"
 ORIGINE_EVENEMENT = "événement erreur"
 ORIGINE_ROUTE_ET_EVENEMENT = "route et événement erreur"
 ORIGINE_INDEXATION = "champ code_erreur d'un Document"
+ORIGINE_ROUTE_EVENEMENT_ET_INDEXATION = f"route, {ORIGINE_EVENEMENT} et {ORIGINE_INDEXATION}"
 ORIGINE_ISSUE = "champ issue de l'événement fin"
 ORIGINE_INTERFACE = "interface (jamais émis par le serveur)"
 
@@ -75,6 +76,14 @@ CODES_ERREUR: dict[str, CodeErreur] = {
     "REFUS_GARDE_FOU": CodeErreur((422,), ORIGINE_ROUTE_ET_EVENEMENT, REFORMULER),
     "HORS_CADRE": CodeErreur((422,), ORIGINE_ROUTE, REFORMULER),  # question sans rapport avec les matières (2026-11-22)
     "FOURNISSEUR_IA_INDISPONIBLE": CodeErreur((503,), ORIGINE_ROUTE_ET_EVENEMENT, RENVOYER),
+    # Crédit du fournisseur d'IA épuisé (tout 402, ou quota) : panne durable jusqu'à la recharge. Aussi `code_erreur` d'un Document
+    # dont l'indexation a échoué pour la même raison (texte d'administration dans `lib/messages/documents.ts`).
+    "IA_CREDIT_EPUISE": CodeErreur(
+        (503,),
+        ORIGINE_ROUTE_EVENEMENT_ET_INDEXATION,
+        "Afficher le texte (indisponibilité durable), la question est conservée, sans « Renvoyer » ; Document : recharger le crédit "
+        "puis relancer l'indexation",
+    ),
     "RECHERCHE_INDISPONIBLE": CodeErreur((), ORIGINE_EVENEMENT, RENVOYER),
     "AUCUNE_SOURCE_FIABLE": CodeErreur((), ORIGINE_ISSUE, "Afficher l'aveu (aucune source fiable), proposer de reformuler"),
     # Documents et Matières (administration)

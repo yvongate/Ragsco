@@ -40,8 +40,10 @@ sans effet) enchaîne : `etape` `recherche` (`nb_documents`) -> embedding (`Embe
 passages de la fusion RRF -> `etape` `generation` (`decision: cours`) -> `jeton` par fragment -> `fin`
 (`message_id`, `statut`, `decision`, `issue`, `web_non_consulte`, `sujet_sensible`). Aucun passage : pas de génération,
 `fin` avec `issue: AUCUNE_SOURCE_FIABLE`. Pannes : `erreur` `RECHERCHE_INDISPONIBLE` (Embedder ou pgvector, 10 s, un
-nouvel essai) et `FOURNISSEUR_IA_INDISPONIBLE` (premier jeton absent 20 s après un nouvel essai, quota ou facturation,
-coupure : le texte reçu est conservé, message `erreur`) ; écriture finale refusée (Session supprimée) :
+nouvel essai) et `FOURNISSEUR_IA_INDISPONIBLE` (premier jeton absent 20 s après un nouvel essai,
+coupure : le texte reçu est conservé, message `erreur`) ; crédit du fournisseur épuisé (tout `402`, ou quota ou facturation,
+aucun nouvel essai) : `erreur` `IA_CREDIT_EPUISE` (« Ragsco est temporairement indisponible. Votre question est conservée, réessayez plus tard. », question gardée dans sa bulle, sans « Renvoyer » ; pendant la reprise après un refus du fondement, la
+Réponse refusée est écrite `retiree` vide puis ce même code est émis) ; écriture finale refusée (Session supprimée) :
 `erreur` `SESSION_SUPPRIMEE`, rien d'écrit.
 
 - Port `Retriever` (`app/ports/retriever.py`), adaptateur `app/adapters/pgvector/` : 50 candidats vectoriels (cosinus)

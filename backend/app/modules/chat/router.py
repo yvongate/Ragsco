@@ -34,9 +34,10 @@ REPONSES_MESSAGES = {
         "rien n'est enregistré ; jamais rejoué automatiquement par le client"
     },
     503: {
-        "description": "AUTH_INDISPONIBLE (Supabase Auth), SERVICE_INDISPONIBLE (base de données ou base des limites) ou "
+        "description": "AUTH_INDISPONIBLE (Supabase Auth), SERVICE_INDISPONIBLE (base de données ou base des limites), "
         "FOURNISSEUR_IA_INDISPONIBLE (classification et réécriture de la question impossibles : JSON avant le flux, rien n'est "
-        "enregistré)"
+        "enregistré) ou IA_CREDIT_EPUISE (crédit du fournisseur d'IA épuisé : JSON avant le flux, rien n'est enregistré, "
+        "panne durable jusqu'à la recharge)"
     },
 }
 

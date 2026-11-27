@@ -15,7 +15,8 @@
             "ERREUR_INTERNE",
             "REFUS_GARDE_FOU",
             "PII_CONFIRMATION_REQUISE",
-            "RATE_LIMITED"
+            "RATE_LIMITED",
+            "IA_CREDIT_EPUISE"
           ],
           "title": "Code",
           "type": "string"

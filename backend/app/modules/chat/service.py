@@ -61,7 +61,7 @@ from app.modules.chat.schemas import FinEvenement, JetonEvenement, RetraitEvenem
 from app.modules.guardrails import service as guardrails_service
 from app.modules.sessions import service as sessions_service
 from app.modules.sessions.schemas import SourceCitee
-from app.ports.llm_client import ErreurLLM, LLMClient
+from app.ports.llm_client import ErreurLLM, LLMClient, LLMQuotaEpuise
 from app.ports.pipeline_reponse import (
     ContexteSession,
     DemandeReponse,
@@ -127,8 +127,8 @@ async def analyser_question(
     l'ouverture du flux, pour TOUTE question (y compris le premier message d'une Session) : UN seul appel du petit modèle.
 
     SEUL POINT D'ACCROCHAGE de la décision. Échec (sortie non conforme après le nouvel essai, délai, quota) : échec fermé,
-    `503 FOURNISSEUR_IA_INDISPONIBLE` en JSON, rien d'écrit, aucun événement journalisé, jamais de repli sur la question
-    d'origine. Refus (`appliquer_refus`, catégorie `injection` ou `contenu_inacceptable` dont le niveau atteint le seuil) :
+    `503 FOURNISSEUR_IA_INDISPONIBLE` en JSON (`503 IA_CREDIT_EPUISE` quand le crédit du fournisseur est épuisé), rien d'écrit,
+    aucun événement journalisé, jamais de repli sur la question d'origine. Refus (`appliquer_refus`, catégorie `injection` ou `contenu_inacceptable` dont le niveau atteint le seuil) :
     UNE écriture du journal puis `422 REFUS_GARDE_FOU`, aucun message ni titre ni compteur écrit. Régénération et relance d'une
     question déjà enregistrée (`appliquer_refus=False`) : le texte n'a pas changé et a déjà été accepté ; la réécriture et le
     drapeau `sujet_sensible` sont recalculés par le même appel, mais aucun refus de catégorie ni confirmation n'est appliqué.
@@ -142,6 +142,8 @@ async def analyser_question(
     except ErreurLLM as exc:  # LLMIndisponible (dont quota, refus) et SortieNonConforme
         journal.error("Classification de la question impossible : %s", type(exc).__name__)
         await admin_service.enregistrer_erreur(pool)  # story 6.1 : UNE panne de l'assistant avant le flux, hors transaction métier
+        if isinstance(exc, LLMQuotaEpuise):  # crédit du fournisseur épuisé : panne durable, code dédié (aucun nouvel essai)
+            raise ErreurApplicative("IA_CREDIT_EPUISE", "Crédit du fournisseur d'IA épuisé.", 503) from None
         raise ErreurApplicative("FOURNISSEUR_IA_INDISPONIBLE", "Fournisseur d'IA indisponible.", 503) from None
     if appliquer_refus:
         await guardrails_service.exiger_question_acceptable(pool, classification, garde_fous, pii_confirmee)
@@ -761,6 +763,12 @@ class FluxReponse:
                     if panne_verification is not None:
                         await self._apres_echec(panne_verification)
                         trame = sse.trame("erreur", panne_verification)  # rien d'écrit (sauf CONNEXION_EXPIREE : `erreur` vide)
+                    elif self._reprise is not None and evenement.donnees.get("code") == "IA_CREDIT_EPUISE":
+                        # Crédit épuisé pendant la reprise : la Réponse refusée est écrite `retiree` (vide, comptée en panne)
+                        # comme pour toute panne de reprise, mais l'Étudiant reçoit le code durable plutôt qu'un retrait.
+                        resultat = await self._ecrire_retrait_de_reprise(self._motif_de_reprise(texte), True)
+                        if resultat != ECRITE:
+                            trame = sse.trame("erreur", _erreur_de_finalisation(resultat))
                     elif self._reprise is not None:
                         for trame_retrait in await self._retirer_apres_refus(texte):
                             yield trame_retrait

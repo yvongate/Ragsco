@@ -448,7 +448,7 @@ def test_quota_epuise_avec_images_aucun_nouvel_essai():
     evenements = asyncio.run(collecter())
     assert llm.images_flux == [(1,)]  # un seul appel : pas de nouvel essai sans image
     erreurs = [e.donnees for e in evenements if e.nom == "erreur"]
-    assert erreurs and erreurs[0]["code"] == "FOURNISSEUR_IA_INDISPONIBLE"
+    assert erreurs and erreurs[0]["code"] == "IA_CREDIT_EPUISE"  # crédit épuisé : code dédié (2026-11-27)
 
 
 def test_empreintes_anti_fuite_couvrent_les_prompts_avec_images():

@@ -6,7 +6,8 @@ question avec réécriture en question autonome (story 5.1, `classer_question` :
 `valider` fourni : une valeur refusée est une sortie non conforme, donc avec le nouvel essai ; quota et refus
 définitifs sans nouvel essai). Troisième usage, la génération en flux (`generer_flux`, `MODELE_PRINCIPAL`, `stream: true`, lecture des
 fragments `data:` SSE d'OpenAI) : un SEUL essai, le délai du premier fragment et le nouvel essai étant gérés par le
-pipeline ; quota ou facturation épuisés (429 / 402 avec `insufficient_quota`, `billing_*`) : `LLMQuotaEpuise` ; flux
+pipeline ; crédit, quota ou facturation épuisés (`est_quota` : tout 402, ou 403/429 portant un code de quota,
+`insufficient_quota`, `billing_*`) : `LLMQuotaEpuise`, sans nouvel essai, avec une ligne d'erreur explicite ; flux
 coupé avant `[DONE]` : `LLMIndisponible`. Aucun texte de réponse ni de question n'est journalisé. Chaque appel : un appel puis UN SEUL nouvel essai (erreur réseau, délai, 408/409/429/5xx, ET sortie
 non conforme), puis `LLMIndisponible` ou `SortieNonConforme`. Refus définitif (clé invalide, requête refusée) :
 `LLMIndisponible` sans nouvel essai. Clé absente : `LLMIndisponible` sans appel.
@@ -26,6 +27,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 import httpx
 
 from app.ports.llm_client import (
+    JOURNAL_CREDIT_EPUISE,
     Classe,
     Classification,
     FragmentReponse,
@@ -369,8 +371,8 @@ class OpenAILLMClient:
             )
         except Exception as exc:  # délai, réseau ; CancelledError n'est pas interceptée
             raise _ErreurTransitoire(type(exc).__name__) from None
-        if reponse.status_code in STATUTS_QUOTA_POSSIBLES and _est_quota(reponse):
-            journal.error("Quota ou facturation du fournisseur épuisé (statut %s)", reponse.status_code)
+        if est_quota(reponse):
+            journal.error(JOURNAL_CREDIT_EPUISE, "modèle", reponse.status_code)
             raise LLMQuotaEpuise("Quota du fournisseur épuisé")  # inutile de réessayer
         if reponse.status_code in STATUTS_REESSAYABLES:
             raise _ErreurTransitoire(
@@ -395,8 +397,14 @@ class OpenAILLMClient:
         return contenu
 
 
-def _est_quota(reponse: httpx.Response) -> bool:
-    """Le corps (déjà lu) d'un 402/403/429 annonce-t-il un quota ou une facturation épuisés (sans journal) ?"""
+def est_quota(reponse: httpx.Response) -> bool:
+    """Crédit, quota ou facturation épuisés (sans journal) : tout `402`, quel que soit son corps (OpenRouter répond
+    `{"error": {"code": 402}}`, code numérique), ou un `403`/`429` dont le corps (déjà lu) porte un code de `CODES_QUOTA`.
+    Un `429` sans code de quota (limite de débit) n'en est pas un."""
+    if reponse.status_code == 402:
+        return True
+    if reponse.status_code not in STATUTS_QUOTA_POSSIBLES:
+        return False
     try:
         erreur = reponse.json().get("error") or {}
         codes = {erreur.get("code"), erreur.get("type")}
@@ -408,8 +416,8 @@ def _est_quota(reponse: httpx.Response) -> bool:
 def _erreur_de_statut(reponse: httpx.Response) -> LLMIndisponible:
     """Erreur typée d'une réponse non 200 d'un appel en flux (corps déjà lu) ; ni corps ni clé dans le message."""
     statut = reponse.status_code
-    if statut in STATUTS_QUOTA_POSSIBLES and _est_quota(reponse):
-        journal.error("Quota ou facturation du fournisseur épuisé (statut %s)", statut)
+    if est_quota(reponse):
+        journal.error(JOURNAL_CREDIT_EPUISE, "génération", statut)
         return LLMQuotaEpuise("Quota du fournisseur épuisé")
     if statut in STATUTS_REESSAYABLES:  # 408, 409, 429 (débit), 5xx : nouvel essai possible
         journal.warning("Appel du modèle en flux en échec : statut %s", statut)

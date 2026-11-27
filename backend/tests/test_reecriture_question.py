@@ -384,11 +384,11 @@ def test_ordre_des_operations(reel):
 # --------------------------------------------------------------------------- échec fermé : 503 avant le flux
 
 
-def verifier_503_sans_ecriture(banc, session_id, reponse, avant, titre=None):
+def verifier_503_sans_ecriture(banc, session_id, reponse, avant, titre=None, code="FOURNISSEUR_IA_INDISPONIBLE"):
     assert reponse.status_code == 503, reponse.text
     assert reponse.headers["content-type"].startswith("application/json")
     corps = reponse.json()
-    assert corps["code"] == "FOURNISSEUR_IA_INDISPONIBLE" and "request_id" in corps
+    assert corps["code"] == code and "request_id" in corps
     assert total_messages(banc.dsn) == avant  # aucun message écrit
     assert session_en_base(banc.dsn, session_id)[0] == titre  # titre et maj_le intacts
     assert banc.embedder.appels == [] and banc.retriever.appels == [] and banc.llm.appels_flux == []
@@ -433,12 +433,15 @@ def test_petit_modele_indisponible_503_sans_message(reel):
     verifier_503_sans_ecriture(banc, session_id, envoyer(banc, session_id, QUESTION), avant)
 
 
-@pytest.mark.parametrize("erreur", [LLMQuotaEpuise("quota"), LLMRefusDefinitif("refus")])
-def test_quota_ou_refus_definitif_503_sans_message_ni_nouvel_essai(reel, erreur):
+@pytest.mark.parametrize(
+    "erreur, code",
+    [(LLMQuotaEpuise("quota"), "IA_CREDIT_EPUISE"), (LLMRefusDefinitif("refus"), "FOURNISSEUR_IA_INDISPONIBLE")],  # quota : code dédié (2026-11-27)
+)
+def test_quota_ou_refus_definitif_503_sans_message_ni_nouvel_essai(reel, erreur, code):
     banc = reel([erreur])
     session_id = semer(banc.dsn, EMAIL_ETUDIANT, ECHANGE)
     avant = total_messages(banc.dsn)
-    verifier_503_sans_ecriture(banc, session_id, envoyer(banc, session_id, QUESTION), avant)
+    verifier_503_sans_ecriture(banc, session_id, envoyer(banc, session_id, QUESTION), avant, code=code)
     assert banc.llm.tentatives_reecriture == 1
 
 

@@ -137,6 +137,8 @@ export const MESSAGES_ECHEC = {
   VISION_INDISPONIBLE:
     "La lecture des pages par l'analyse d'image est indisponible. Relancez l'indexation dans un instant.",
   STOCKAGE_INDISPONIBLE: "Le stockage des fichiers est indisponible. Relancez l'indexation dans un instant.",
+  IA_CREDIT_EPUISE:
+    "Le crédit du fournisseur d'IA est épuisé. Rechargez le crédit, puis relancez l'indexation.",
   ERREUR_INTERNE: MESSAGE_ECHEC_GENERIQUE,
 } as const;
 

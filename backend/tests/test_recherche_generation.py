@@ -301,6 +301,7 @@ def test_comptage_des_documents_en_panne_aucune_etape():
 # --------------------------------------------------------------------------- FOURNISSEUR_IA_INDISPONIBLE
 
 IA_HS = ("erreur", {"type": "panne", "code": "FOURNISSEUR_IA_INDISPONIBLE"})
+CREDIT_EPUISE = ("erreur", {"type": "panne", "code": "IA_CREDIT_EPUISE"})  # 2026-11-27 : quota ou 402, code dédié
 
 
 def test_premier_jeton_tardif_deux_fois():
@@ -329,7 +330,7 @@ def test_quota_ou_facturation_sans_nouvel_essai():
     llm = FauxLLMClient()
     llm.scenarios_flux = [[LLMQuotaEpuise("quota")]]
     evenements = lancer(faire_ports(llm=llm))
-    assert resume(evenements)[-1] == IA_HS and len(llm.appels_flux) == 1
+    assert resume(evenements)[-1] == CREDIT_EPUISE and len(llm.appels_flux) == 1
 
 
 def test_panne_avant_le_premier_jeton_un_nouvel_essai():
@@ -343,10 +344,10 @@ def test_panne_avant_le_premier_jeton_un_nouvel_essai():
 
 
 def test_refus_definitif_sans_nouvel_essai():
-    for erreur in (LLMRefusDefinitif("cle"), LLMQuotaEpuise("quota")):
+    for erreur, attendu in ((LLMRefusDefinitif("cle"), IA_HS), (LLMQuotaEpuise("quota"), CREDIT_EPUISE)):
         llm = FauxLLMClient()
         llm.scenarios_flux = [[erreur]]
-        assert resume(lancer(faire_ports(llm=llm)))[-1] == IA_HS and len(llm.appels_flux) == 1
+        assert resume(lancer(faire_ports(llm=llm)))[-1] == attendu and len(llm.appels_flux) == 1
 
 
 def test_retry_after_attendu_avant_le_nouvel_essai_et_pas_apres_un_refus(monkeypatch):
@@ -498,7 +499,7 @@ def test_quota_http_message_erreur(fabrique_reelle):
     llm.scenarios_flux = [[LLMQuotaEpuise("quota")]]
     banc = fabrique_reelle(llm=llm)
     session_id = creer(banc)
-    assert evenements_http(envoyer(banc, session_id, QUESTION))[-1][1]["code"] == "FOURNISSEUR_IA_INDISPONIBLE"
+    assert evenements_http(envoyer(banc, session_id, QUESTION))[-1][1]["code"] == "IA_CREDIT_EPUISE"
     assert messages(banc.dsn, session_id)[1][2] == "erreur"
 
 

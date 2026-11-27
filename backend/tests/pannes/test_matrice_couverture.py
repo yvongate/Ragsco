@@ -96,4 +96,4 @@ def test_le_tableau_du_readme_est_celui_de_la_matrice():
 
 @pytest.mark.parametrize("ligne", MATRICE["lignes"], ids=IDS)
 def test_chaque_ligne_a_un_code_connu(ligne):
-    assert ligne["code"] in {"aucun", "retrait", "ERREUR_INTERNE", "CONNEXION_EXPIREE", "AUCUNE_SOURCE_FIABLE", "FOURNISSEUR_IA_INDISPONIBLE", "RECHERCHE_INDISPONIBLE", "SERVICE_INDISPONIBLE", "AUTH_INDISPONIBLE", "VISION_INDISPONIBLE"}
+    assert ligne["code"] in {"aucun", "retrait", "ERREUR_INTERNE", "CONNEXION_EXPIREE", "AUCUNE_SOURCE_FIABLE", "FOURNISSEUR_IA_INDISPONIBLE", "RECHERCHE_INDISPONIBLE", "SERVICE_INDISPONIBLE", "AUTH_INDISPONIBLE", "VISION_INDISPONIBLE", "IA_CREDIT_EPUISE"}

@@ -3212,7 +3212,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErreurReponse"];
                 };
             };
-            /** @description AUTH_INDISPONIBLE (Supabase Auth), SERVICE_INDISPONIBLE (base de données ou base des limites) ou FOURNISSEUR_IA_INDISPONIBLE (classification et réécriture de la question impossibles : JSON avant le flux, rien n'est enregistré) */
+            /** @description AUTH_INDISPONIBLE (Supabase Auth), SERVICE_INDISPONIBLE (base de données ou base des limites), FOURNISSEUR_IA_INDISPONIBLE (classification et réécriture de la question impossibles : JSON avant le flux, rien n'est enregistré) ou IA_CREDIT_EPUISE (crédit du fournisseur d'IA épuisé : JSON avant le flux, rien n'est enregistré, panne durable jusqu'à la recharge) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3380,7 +3380,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErreurReponse"];
                 };
             };
-            /** @description AUTH_INDISPONIBLE (Supabase Auth), SERVICE_INDISPONIBLE (base de données ou base des limites) ou FOURNISSEUR_IA_INDISPONIBLE (classification et réécriture de la question impossibles : JSON avant le flux, rien n'est enregistré) */
+            /** @description AUTH_INDISPONIBLE (Supabase Auth), SERVICE_INDISPONIBLE (base de données ou base des limites), FOURNISSEUR_IA_INDISPONIBLE (classification et réécriture de la question impossibles : JSON avant le flux, rien n'est enregistré) ou IA_CREDIT_EPUISE (crédit du fournisseur d'IA épuisé : JSON avant le flux, rien n'est enregistré, panne durable jusqu'à la recharge) */
             503: {
                 headers: {
                     [name: string]: unknown;

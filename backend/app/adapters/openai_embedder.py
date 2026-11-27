@@ -1,7 +1,8 @@
 """Adaptateur OpenAI du port `Embedder` (API REST d'embeddings par httpx).
 
 `POST {url_base}/embeddings` avec `{"model", "input", "dimensions", "encoding_format"}`. Délai de 10 s par
-appel, un seul nouvel essai (erreur réseau, délai, 429 ou 5xx), puis `EmbedderIndisponible`. Le nom du
+appel, un seul nouvel essai (erreur réseau, délai, 429 ou 5xx), puis `EmbedderIndisponible`. Crédit épuisé (tout `402`, ou
+`403`/`429` portant un code de quota) : `EmbedderQuotaEpuise` sans nouvel essai, avec une ligne d'erreur explicite. Le nom du
 modèle, la dimension et l'URL de base viennent de la configuration. La clé n'est envoyée que dans l'en-tête
 `Authorization` : ni la clé, ni les textes, ni le détail d'une exception ne sont journalisés ni renvoyés.
 Clé absente : chaque appel lève `EmbedderIndisponible` (le Document passe en échec, rien n'est appelé).
@@ -14,7 +15,9 @@ from collections.abc import Awaitable, Callable
 
 import httpx
 
-from app.ports.embedder import EmbedderIndisponible
+from app.adapters.openai_llm_client import est_quota
+from app.ports.embedder import EmbedderIndisponible, EmbedderQuotaEpuise
+from app.ports.llm_client import JOURNAL_CREDIT_EPUISE
 
 journal = logging.getLogger("app.embeddings")
 
@@ -90,6 +93,9 @@ class OpenAIEmbedder:
             )
         except Exception as exc:  # délai, réseau ; CancelledError n'est pas interceptée
             raise _ErreurTransitoire(type(exc).__name__) from None
+        if est_quota(reponse):  # tout 402, ou 403/429 portant un code de quota : crédit épuisé, inutile de réessayer
+            journal.error(JOURNAL_CREDIT_EPUISE, "embeddings", reponse.status_code)
+            raise EmbedderQuotaEpuise("Quota du fournisseur d'embeddings épuisé")
         if reponse.status_code in STATUTS_REESSAYABLES:
             raise _ErreurTransitoire(
                 f"statut {reponse.status_code}", _lire_retry_after(reponse.headers.get("retry-after"))

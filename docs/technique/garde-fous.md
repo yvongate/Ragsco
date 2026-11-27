@@ -15,8 +15,8 @@ Référence technique du backend, déplacée du `README.md` racine (stories 5.1 
 - Chaque question (premier message compris) est classée ET réécrite par UN appel du petit modèle (`LLMClient.classer_question`, prompt
   `classification_question_v1`, JSON strict `{categorie, niveau, sujet_sensible, question_autonome}`) ; `etape` `analyse` est toujours
   le premier événement du flux. `injection` ou `contenu_inacceptable` au niveau voulu : `422 REFUS_GARDE_FOU` (corps identique), un
-  événement `refus_injection` / `refus_contenu`, aucun message ni titre ; sortie non conforme, délai ou quota : `503
-  FOURNISSEUR_IA_INDISPONIBLE`. Une réécriture avec délimiteur de bloc, jeton canari ou fragment du prompt système vaut `injection`.
+  événement `refus_injection` / `refus_contenu`, aucun message ni titre ; sortie non conforme ou délai : `503
+  FOURNISSEUR_IA_INDISPONIBLE` ; crédit, quota ou facturation épuisé (tout `402`) : `503 IA_CREDIT_EPUISE`. Une réécriture avec délimiteur de bloc, jeton canari ou fragment du prompt système vaut `injection`.
   Régénération et relance : aucun refus de catégorie. `fin.sujet_sensible` reprend le drapeau de la classification.
 - Limites (5.2) : par IP (`LIMITE_IP_PAR_MINUTE`, 300, middleware avant le jeton, `/health` exclu), par compte
   (`LIMITE_QUESTIONS_PAR_MINUTE`, 10 ; envoi et régénération sur le même compteur ; un rejeu d'un `client_message_id` existant n'est

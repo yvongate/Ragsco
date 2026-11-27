@@ -16,6 +16,11 @@ class EmbedderIndisponible(ErreurEmbedder):
     """Fournisseur injoignable, en erreur, en délai dépassé, clé absente ou réponse invalide."""
 
 
+class EmbedderQuotaEpuise(EmbedderIndisponible):
+    """Crédit, quota ou facturation du fournisseur d'embeddings épuisé (tout 402, ou 403/429 portant un code de quota) : aucun
+    nouvel essai, code `IA_CREDIT_EPUISE`."""
+
+
 class Embedder(Protocol):
     @property
     def modele(self) -> str:

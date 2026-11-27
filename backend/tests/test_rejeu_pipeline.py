@@ -220,11 +220,12 @@ def test_pannes_du_flux_et_du_petit_modele_sont_des_erreurs_d_execution():
     simule.llm.scenarios_flux = [scenario_flux_coupe()]
     resultat = asyncio.run(Rejeu(simule.ports, MODELES_SIMULES).rejouer(QUESTION))
     assert resultat.statut == "erreur" and resultat.code_erreur == "FOURNISSEUR_IA_INDISPONIBLE"
-    for panne in (panne_5xx(), panne_quota()):
+    for panne, code in ((panne_5xx(), "FOURNISSEUR_IA_INDISPONIBLE"), (panne_quota(), "IA_CREDIT_EPUISE")):
         simule = construire_simule()
         simule.llm.sorties_reecriture = [panne]
         resultat = asyncio.run(Rejeu(simule.ports, MODELES_SIMULES).rejouer(QUESTION))
         assert resultat.statut == "erreur" and resultat.trace["evenements"] == []
+        assert resultat.code_erreur == code
     assert isinstance(panne_quota(), LLMQuotaEpuise) and isinstance(panne_5xx(), LLMIndisponible)
     assert isinstance(sortie_non_conforme(), SortieNonConforme)
 

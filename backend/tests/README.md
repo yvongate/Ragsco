@@ -98,12 +98,14 @@ Suite complète (marqueur `pannes`, moins de 2 minutes, sans réseau), fichier p
 | `petit_modele.classification_indisponible` | Petit modèle (classification, réécriture) | 503 du fournisseur (un nouvel essai) | 15 s | FOURNISSEUR_IA_INDISPONIBLE | aucun | compositeur | renvoyer | `tests/pannes/` |
 | `petit_modele.sortie_non_conforme` | Petit modèle (classification, réécriture) | sortie hors schéma (échec fermé) | 15 s | FOURNISSEUR_IA_INDISPONIBLE | aucun | compositeur | renvoyer | `tests/pannes/` |
 | `petit_modele.delai_15s` | Petit modèle (classification, réécriture) | délai de 15 s dépassé | 15 s | FOURNISSEUR_IA_INDISPONIBLE | aucun | compositeur | renvoyer | `tests/pannes/` |
-| `petit_modele.quota` | Petit modèle (classification, réécriture) | quota ou facturation épuisé (aucun nouvel essai) | 15 s | FOURNISSEUR_IA_INDISPONIBLE | aucun | compositeur | renvoyer | `tests/pannes/` |
+| `petit_modele.quota` | Petit modèle (classification, réécriture) | crédit, quota ou facturation épuisé (402 ou code de quota, aucun nouvel essai) | 15 s | IA_CREDIT_EPUISE | aucun | compositeur | aucune | `tests/pannes/` |
 | `petit_modele.reecriture_avec_contexte` | Petit modèle (classification, réécriture) | réécriture indisponible au 2e message de la Session | 15 s | FOURNISSEUR_IA_INDISPONIBLE | aucun | compositeur | renvoyer | `tests/pannes/` |
 | `notation.sortie_invalide_note_0` | Notation (Reranker) | sortie non conforme : note 0 pour tous les passages | 15 s | AUCUNE_SOURCE_FIABLE | ok | session | aucune | `tests/pannes/` |
 | `notation.indisponible` | Notation (Reranker) | petit modèle indisponible : panne | 15 s | FOURNISSEUR_IA_INDISPONIBLE | erreur | session | renvoyer | `tests/pannes/` |
 | `notation.delai_15s` | Notation (Reranker) | délai de 15 s dépassé : panne | 15 s | FOURNISSEUR_IA_INDISPONIBLE | erreur | session | renvoyer | `tests/pannes/` |
+| `notation.credit_epuise` | Notation (Reranker) | crédit du fournisseur épuisé (402 ou quota) : panne, aucun nouvel essai | 15 s | IA_CREDIT_EPUISE | erreur | session | aucune | `tests/pannes/` |
 | `embeddings.indisponible` | Embeddings ou pgvector | embeddings indisponibles | 10 s | RECHERCHE_INDISPONIBLE | erreur | session | renvoyer | `tests/pannes/` |
+| `embeddings.credit_epuise` | Embeddings ou pgvector | crédit du fournisseur d'embeddings épuisé (402 ou quota) : panne, aucun nouvel essai | 10 s | IA_CREDIT_EPUISE | erreur | session | aucune | `tests/pannes/` |
 | `embeddings.delai_10s` | Embeddings ou pgvector | délai de 10 s dépassé | 10 s | RECHERCHE_INDISPONIBLE | erreur | session | renvoyer | `tests/pannes/` |
 | `pgvector.indisponible` | Embeddings ou pgvector | recherche pgvector en panne (un nouvel essai) | 10 s | RECHERCHE_INDISPONIBLE | erreur | session | renvoyer | `tests/pannes/` |
 | `pgvector.delai_10s` | Embeddings ou pgvector | délai de 10 s dépassé (un nouvel essai) | 10 s | RECHERCHE_INDISPONIBLE | erreur | session | renvoyer | `tests/pannes/` |
@@ -112,7 +114,7 @@ Suite complète (marqueur `pannes`, moins de 2 minutes, sans réseau), fichier p
 | `tavily.web_indisponible` | Tavily, décision web seule | service indisponible en décision web seule | 8 s | AUCUNE_SOURCE_FIABLE | ok | session | aucune | `tests/pannes/` |
 | `generation.premier_jeton_20s` | Génération (modèle principal) | premier jeton après 20 s (un nouvel essai) | 20 s | FOURNISSEUR_IA_INDISPONIBLE | erreur | session | renvoyer | `tests/pannes/` |
 | `generation.coupure_en_cours_de_flux` | Génération (modèle principal) | coupure en cours de flux | 20 s | FOURNISSEUR_IA_INDISPONIBLE | erreur | texte_recu | renvoyer | `tests/pannes/` |
-| `generation.quota` | Génération (modèle principal) | quota ou facturation épuisé | 20 s | FOURNISSEUR_IA_INDISPONIBLE | erreur | session | renvoyer | `tests/pannes/` |
+| `generation.quota` | Génération (modèle principal) | crédit, quota ou facturation épuisé (402 ou code de quota, aucun nouvel essai) | 20 s | IA_CREDIT_EPUISE | erreur | session | aucune | `tests/pannes/` |
 | `controle_sortie.delai_15s` | Contrôle de sortie | délai de 15 s dépassé | 15 s | retrait | retiree | session | aucune | `tests/pannes/` |
 | `controle_sortie.sortie_non_conforme` | Contrôle de sortie | sortie non conforme | 15 s | retrait | retiree | session | aucune | `tests/pannes/` |
 | `controle_sortie.indisponible` | Contrôle de sortie | petit modèle indisponible | 15 s | retrait | retiree | session | aucune | `tests/pannes/` |

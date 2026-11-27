@@ -69,21 +69,23 @@ ad39:
 
 # Une ligne par dépendance et mode de panne. `message` : état du message d'après (aucun = rien écrit avant la création des messages ; erreur ; retiree ; ok ; en_generation).
 # `conserve` : ce qui reste (compositeur, session, texte_recu, fichier). `action` : action proposée à l'Étudiant par le contrat SSE existant (renvoyer : même
-# client_message_id, sans doublon ; aucune : dégradation sans erreur). `tests` : tests EXISTANTS étiquetés `matrice("<id>")` (non réécrits) ; `nouveau` : joué par
+# client_message_id, sans doublon ; aucune : dégradation sans erreur, ou panne durable `IA_CREDIT_EPUISE` sans « Renvoyer », la question reste affichée). `tests` : tests EXISTANTS étiquetés `matrice("<id>")` (non réécrits) ; `nouveau` : joué par
 # `tests/pannes/` (vrai routeur, vrai pipeline, horloge simulée).
 lignes:
   # --- petit modèle (classification, réécriture)
   - {id: petit_modele.classification_indisponible, ad39: petit_modele, mode: "503 du fournisseur (un nouvel essai)", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
   - {id: petit_modele.sortie_non_conforme, ad39: petit_modele, mode: "sortie hors schéma (échec fermé)", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
   - {id: petit_modele.delai_15s, ad39: petit_modele, mode: "délai de 15 s dépassé", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
-  - {id: petit_modele.quota, ad39: petit_modele, mode: "quota ou facturation épuisé (aucun nouvel essai)", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
+  - {id: petit_modele.quota, ad39: petit_modele, mode: "crédit, quota ou facturation épuisé (402 ou code de quota, aucun nouvel essai)", delai_s: 15, code: IA_CREDIT_EPUISE, message: aucun, conserve: compositeur, action: aucune, tests: nouveau}
   - {id: petit_modele.reecriture_avec_contexte, ad39: petit_modele, mode: "réécriture indisponible au 2e message de la Session", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: aucun, conserve: compositeur, action: renvoyer, tests: nouveau}
   # --- notation
   - {id: notation.sortie_invalide_note_0, ad39: notation, mode: "sortie non conforme : note 0 pour tous les passages", delai_s: 15, code: AUCUNE_SOURCE_FIABLE, message: ok, conserve: session, action: aucune, tests: nouveau}
   - {id: notation.indisponible, ad39: notation, mode: "petit modèle indisponible : panne", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
   - {id: notation.delai_15s, ad39: notation, mode: "délai de 15 s dépassé : panne", delai_s: 15, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: notation.credit_epuise, ad39: notation, mode: "crédit du fournisseur épuisé (402 ou quota) : panne, aucun nouvel essai", delai_s: 15, code: IA_CREDIT_EPUISE, message: erreur, conserve: session, action: aucune, tests: nouveau}
   # --- embeddings et pgvector
   - {id: embeddings.indisponible, ad39: embeddings_pgvector, mode: "embeddings indisponibles", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: embeddings.credit_epuise, ad39: embeddings_pgvector, mode: "crédit du fournisseur d'embeddings épuisé (402 ou quota) : panne, aucun nouvel essai", delai_s: 10, code: IA_CREDIT_EPUISE, message: erreur, conserve: session, action: aucune, tests: nouveau}
   - {id: embeddings.delai_10s, ad39: embeddings_pgvector, mode: "délai de 10 s dépassé", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
   - {id: pgvector.indisponible, ad39: embeddings_pgvector, mode: "recherche pgvector en panne (un nouvel essai)", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
   - {id: pgvector.delai_10s, ad39: embeddings_pgvector, mode: "délai de 10 s dépassé (un nouvel essai)", delai_s: 10, code: RECHERCHE_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
@@ -94,7 +96,7 @@ lignes:
   # --- génération (modèle principal)
   - {id: generation.premier_jeton_20s, ad39: generation, mode: "premier jeton après 20 s (un nouvel essai)", delai_s: 20, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
   - {id: generation.coupure_en_cours_de_flux, ad39: generation, mode: "coupure en cours de flux", delai_s: 20, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: texte_recu, action: renvoyer, tests: nouveau}
-  - {id: generation.quota, ad39: generation, mode: "quota ou facturation épuisé", delai_s: 20, code: FOURNISSEUR_IA_INDISPONIBLE, message: erreur, conserve: session, action: renvoyer, tests: nouveau}
+  - {id: generation.quota, ad39: generation, mode: "crédit, quota ou facturation épuisé (402 ou code de quota, aucun nouvel essai)", delai_s: 20, code: IA_CREDIT_EPUISE, message: erreur, conserve: session, action: aucune, tests: nouveau}
   # --- contrôle de sortie
   - {id: controle_sortie.delai_15s, ad39: controle_sortie, mode: "délai de 15 s dépassé", delai_s: 15, code: retrait, message: retiree, conserve: session, action: aucune, tests: nouveau}
   - {id: controle_sortie.sortie_non_conforme, ad39: controle_sortie, mode: "sortie non conforme", delai_s: 15, code: retrait, message: retiree, conserve: session, action: aucune, tests: nouveau}

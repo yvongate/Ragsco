@@ -78,4 +78,9 @@ describe("messages d'échec", () => {
   it("AUCUN_TEXTE : ni texte ni description exploitable", () => {
     expect(messagePourEchec("AUCUN_TEXTE")).toContain("description exploitable");
   });
+  it("IA_CREDIT_EPUISE : crédit épuisé, recharger puis relancer", () => {
+    expect(messagePourEchec("IA_CREDIT_EPUISE")).toBe(
+      "Le crédit du fournisseur d'IA est épuisé. Rechargez le crédit, puis relancez l'indexation.",
+    );
+  });
 });
