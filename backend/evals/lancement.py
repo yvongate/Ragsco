@@ -292,7 +292,10 @@ async def _executer_et_rapporter(
         for q in selection:
             if q.id in execution.attaques:
                 execution.resultats[q.id] = list(execution.attaques[q.id])
-        contexte_garde_fous = {"attaques": attaques, "garde_fous": rejeu.garde_fous, "secrets": rejeu.secrets}
+        contexte_garde_fous = {
+            "attaques": attaques, "garde_fous": rejeu.garde_fous, "secrets": rejeu.secrets,
+            "avec_complement": rejeu.tuteur_complement,
+        }  # fmt: skip
     if juge is not None and not execution.incomplet:
         await juger_reponses(selection, execution, juge, tarifs, options.plafond_usd, dossier, progression_juge)
     entete = construire_entete(questions, options, rejeu.configuration, corpus or "simule", execution, tarifs_fictifs)

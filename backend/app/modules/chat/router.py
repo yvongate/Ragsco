@@ -117,6 +117,8 @@ async def envoyer_question(
         question_autonome=analyse.question_autonome,
         sujet_sensible=analyse.sujet_sensible,
         intention=analyse.intention,
+        propre_a_la_classe=analyse.propre_a_la_classe,
+        besoin_web=analyse.besoin_web,
     )
     return _ouvrir_flux(request, demande)
 
@@ -222,5 +224,7 @@ async def regenerer_reponse(
         question_autonome=analyse.question_autonome,
         sujet_sensible=analyse.sujet_sensible,
         intention=analyse.intention,
+        propre_a_la_classe=analyse.propre_a_la_classe,
+        besoin_web=analyse.besoin_web,
     )
     return _ouvrir_flux(request, demande)

@@ -171,6 +171,12 @@ class TraceEtapes:
                     else {"soutenue": second_avis[0], "marqueurs_non_soutenus": list(second_avis[1])}
                 ),
             },
+            # Complément hors des cours (story 9.2) : présent seulement interrupteur allumé (traces d'avant inchangées).
+            **(
+                {"complement": {nom: v.get(nom) for nom in ("voie", "propre_a_la_classe", "besoin_web", "complement_produit")}}
+                if "voie" in v
+                else {}
+            ),
             # Présent seulement quand la Réponse a été régénérée après un refus : `reussie`, `echec_controle` ou `panne`.
             **({"regeneration": v["regeneration"]} if v.get("regeneration") else {}),
             "retrait": None if v.get("motif_retrait") is None else {"motif": v["motif_retrait"]},

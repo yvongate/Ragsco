@@ -65,6 +65,15 @@ class RepriseGeneration:
 
 
 @dataclass(frozen=True)
+class ModeComplement:
+    """Portée en INTERNE par l'événement `etape` `generation` quand l'interrupteur du complément est allumé (story 9.2) :
+    `admis` dit si un complément hors des cours est permis. `chat.service` en a besoin pour normaliser le marqueur du texte
+    d'une réponse qui n'aboutit pas ; absente (interrupteur éteint), ce texte est écrit comme avant."""
+
+    admis: bool
+
+
+@dataclass(frozen=True)
 class PanneDeReprise:
     """Portée en INTERNE par un `retrait` : la reprise n'a pas abouti à cause d'une panne (fournisseur, délai, incident), que
     `chat.service` compte comme les autres pannes."""
@@ -128,6 +137,9 @@ class DemandeReponse:
     sujet_sensible: bool = False
     # Intention de la classification (story 9.1) : `question` tant que l'interrupteur de la conversation est éteint.
     intention: Intention = "question"
+    # Indications de la classification (story 9.2) : fausses tant que l'interrupteur du complément est éteint.
+    propre_a_la_classe: bool = False
+    besoin_web: bool = False
 
 
 class PipelineReponse(Protocol):

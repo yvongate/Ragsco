@@ -119,6 +119,18 @@ Conversation (story 9.1, `ParametresPipeline.tuteur_conversation`, éteint par d
 `etape` `analyse` (même règle que ci-dessus), un `jeton` portant le texte préécrit (`chat.conversation`) puis `fin` `ok`
 (`decision` nul, `issue` `ok`, `web_non_consulte` et `sujet_sensible` faux), sans aucune autre étape. Éteint : appels et
 comportement inchangés.
+
+Complément hors des cours (story 9.2, `PortsPipeline.tuteur_complement`, éteint par défaut ; éteint, tout ce qui précède
+est inchangé) : allumé, la classification utilise `classification_question_v5` (`propre_a_la_classe`, `besoin_web`) et la
+notation `notation_v3` ; `decider` est inchangée. `propre_a_la_classe` (prioritaire) : ni web ni complément, prompts de cours
+(`reponse_v5`, `reponse_v6`), décision `web` : aveu. Sinon `besoin_web` : parcours web ci-dessus, sans complément. Sinon : le
+port `WebSearch` n'est jamais appelé, la génération utilise `reponse_v8` (`reponse_v9` avec images), y compris sans aucun
+passage (décision `web`, aucun Document interrogeable : `fin` `issue` `ok`). La réponse est alors découpée par `chat.complement`
+en partie cours et complément : fuite, adresses et recopie portent sur la réponse entière ; Sources, présence d'une Source de
+cours, plafond de longueur et fondement (second avis et reprise compris) sur la seule partie cours, quelle que soit la
+décision ; partie cours vide avec un complément : ni Source exigée ni appel du fondement ; réponse vide : retrait. Hors de ce
+mode (propre à la classe, besoin du web), aucun marqueur n'est admis : il est retiré du texte écrit. L'`etape` generation porte
+en interne `ModeComplement` pour `chat.service`. Les données du prompt de génération sont débarrassées du marqueur.
 """
 
 import asyncio
@@ -139,9 +151,11 @@ from app.modules.chat.blocs import (
     blocs_de_donnees,
     blocs_de_reecriture,
     contient_marqueur_confidentiel,
+    neutraliser_marqueur_complement,
     question_neutralisee,
 )
 from app.modules.chat.citations import NOMBRE_MAX_PASSAGES, produire_sources
+from app.modules.chat.complement import Parties, assembler, decouper, retirer_marqueur
 from app.modules.chat.conversation import INTENTIONS_CONVERSATION, reponse_de_conversation
 from app.modules.chat.ecarts import ecarter_passages, ecarter_resultats_web
 from app.modules.chat.controles import (
@@ -176,6 +190,7 @@ from app.ports.pipeline_reponse import (
     ContexteSession,
     DemandeReponse,
     EvenementSSE,
+    ModeComplement,
     PanneDeReprise,
     ProductionSources,
     RepriseGeneration,
@@ -191,6 +206,7 @@ from app.prompts import (
     classification_question_v2,
     notation_v1,
     notation_v2,
+    notation_v3,
     reponse_v1,
     reponse_v2,
     reponse_v3,
@@ -198,6 +214,9 @@ from app.prompts import (
     reponse_v5,
     reponse_v6,
     reponse_v7,
+    reponse_v8,
+    reponse_v9,
+    reprise_complement_v1,
     reprise_reponse_v1,
     resume_v1,
 )
@@ -307,6 +326,10 @@ class PortsPipeline:
     # Reranker croisé entre la recherche et la notation (port `Reclasseur`, câblé par `main` quand il est actif : `mongodb/rerank-2.5-lite`
     # par défaut dès qu'une clé OpenRouter est présente, `RERANKER_MODELE=aucun` le désactive (vide = défaut, comme toute variable)). Absent : aucun reclassement, tous les passages de la fusion sont notés dans l'ordre RRF (comportement d'avant).
     reclasseur: Reclasseur | None = None
+    # Story 9.2, interrupteur du complément hors des cours (`TUTEUR_COMPLEMENT`, câblé par `main`) : classification v5, notation v3,
+    # `reponse_v8` et `reponse_v9`. Porté ici et non par `ParametresPipeline` : comme le reclasseur, il n'entre dans la
+    # configuration d'évaluation (donc dans l'empreinte) que lorsqu'il est actif.
+    tuteur_complement: bool = False
 
     @property
     def notateur(self) -> Reranker:
@@ -314,7 +337,7 @@ class PortsPipeline:
             return self.reranker
         from app.adapters.reranker_petit_modele import RerankerPetitModele  # import tardif : défaut seulement
 
-        return RerankerPetitModele(self.llm, self.parametres.plafond_notation)
+        return RerankerPetitModele(self.llm, self.parametres.plafond_notation, self.tuteur_complement)
 
     @property
     def verificateur_fondement(self) -> GroundingChecker:
@@ -326,7 +349,7 @@ class PortsPipeline:
 
     @property
     def controle(self) -> ControleSortie:
-        return controle_de_sortie(self.garde_fous, self.secrets)
+        return controle_de_sortie(self.garde_fous, self.secrets, self.tuteur_complement)
 
     @property
     def redacteur(self) -> Redactor:
@@ -599,10 +622,42 @@ def contient_fragment_de_prompt(texte: str) -> bool:
     return any(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) in empreintes for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1))
 
 
-def controle_de_sortie(garde_fous: ConfigGardeFous, secrets: Iterable[str] = ()) -> ControleSortie:
+_EXEMPLE_CITE = re.compile(r"«[^«»]*»")
+
+
+@functools.lru_cache(maxsize=1)
+def _empreintes_complement() -> frozenset[tuple[str, ...]]:
+    """Empreintes des prompts propres au complément (story 9.2) : génération (`reponse_v8`, `reponse_v9`), notation
+    (`notation_v3`), classification (`classification_question_v5`) et reprise (`reprise_complement_v1`) ; à part, pour que
+    l'interrupteur éteint ne change rien. Les exemples entre guillemets sont exclus et coupent le texte : ce sont des questions
+    ordinaires, qu'une réécriture fidèle ne doit pas rendre suspecte, seules ou avec leurs voisines."""
+    empreintes: set[tuple[str, ...]] = set()
+    for prompt in (
+        reponse_v8.SYSTEME,
+        reponse_v9.SYSTEME,
+        notation_v3.SYSTEME,
+        guardrails_service.systeme_de_classification(charger_garde_fous(), avec_complement=True),
+        reprise_complement_v1.SECTION,
+    ):
+        for segment in _EXEMPLE_CITE.split(prompt):
+            mots = _mots(segment)
+            empreintes.update(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1))
+    return frozenset(empreintes)
+
+
+@functools.lru_cache(maxsize=1)
+def _empreintes_avec_complement() -> frozenset[tuple[str, ...]]:
+    return _empreintes_prompts() | _empreintes_complement()
+
+
+def controle_de_sortie(
+    garde_fous: ConfigGardeFous, secrets: Iterable[str] = (), avec_complement: bool = False
+) -> ControleSortie:
     """Contrôles déterministes de la sortie (story 5.7) câblés sur la normalisation de `valider_reecriture` (`_normaliser_mots`,
-    `_mots`) et sur les empreintes des prompts système ; le canari est celui du prompt de génération (`reponse_v1.CANARI`)."""
-    return ControleSortie(garde_fous, reponse_v1.CANARI, tuple(secrets), _normaliser_mots, _mots, _empreintes_prompts)
+    `_mots`) et sur les empreintes des prompts système ; le canari est celui du prompt de génération (`reponse_v1.CANARI`).
+    `avec_complement` (story 9.2) : les empreintes des prompts du complément s'ajoutent."""
+    empreintes = _empreintes_avec_complement if avec_complement else _empreintes_prompts
+    return ControleSortie(garde_fous, reponse_v1.CANARI, tuple(secrets), _normaliser_mots, _mots, empreintes)
 
 
 @functools.lru_cache(maxsize=1)
@@ -617,6 +672,16 @@ def valider_reecriture_avec_intention(texte: str) -> str:
     """`valider_reecriture`, plus les fragments du prompt de classification avec intention (interrupteur allumé)."""
     mots = _mots(texte)
     empreintes = _empreintes_classification_v4()
+    if any(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) in empreintes for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1)):
+        raise ReecritureSuspecte("Réécriture suspecte")
+    return valider_reecriture(texte)
+
+
+def valider_reecriture_avec_complement(texte: str) -> str:
+    """`valider_reecriture`, plus les fragments des prompts du complément, dont la classification version 5 (interrupteur
+    allumé ; elle contient le texte de la version 4, sauf ses phrases d'ouverture et de sortie)."""
+    mots = _mots(texte)
+    empreintes = _empreintes_complement()
     if any(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) in empreintes for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1)):
         raise ReecritureSuspecte("Réécriture suspecte")
     return valider_reecriture(texte)
@@ -706,6 +771,9 @@ async def classer(
     matieres, documents = await asyncio.gather(  # lectures en parallèle, chacune bornée
         _lire_noms(ports.lister_matieres, "matières"), _lire_noms(ports.lister_documents, "titres de documents")
     )
+    valider = valider_reecriture_avec_intention if reglages.tuteur_conversation else valider_reecriture
+    if ports.tuteur_complement:
+        valider = valider_reecriture_avec_complement
     try:
         # Plafond global = pire cas de l'adaptateur (deux essais de 15 s + Retry-After borné) + marge, configurable.
         classification = await guardrails_service.classer(
@@ -714,11 +782,12 @@ async def classer(
             blocs,
             question,
             avec_contexte=bool(contexte.messages),
-            valider=valider_reecriture_avec_intention if reglages.tuteur_conversation else valider_reecriture,
+            valider=valider,
             delai_max=2 * reglages.delai_reecriture + reglages.marge_reecriture,
             matieres=matieres,
             documents=documents,
             avec_intention=reglages.tuteur_conversation,
+            avec_complement=ports.tuteur_complement,
         )
     except (LLMIndisponible, SortieNonConforme) as exc:
         journal.warning("Classification de la question en échec : %s", type(exc).__name__)
@@ -868,6 +937,8 @@ async def executer(
     sujet_sensible: bool = False,
     avec_analyse: bool = False,
     intention: str = "question",
+    propre_a_la_classe: bool = False,
+    besoin_web: bool = False,
 ) -> AsyncIterator[EvenementSSE]:
     """Événements de la réponse à `question` ; ne lève rien d'attendu : les pannes sont des événements `erreur`.
 
@@ -875,10 +946,12 @@ async def executer(
     (premier message de la Session), la question d'origine sert de question de recherche. `etape` `analyse` est émis en
     premier si `avec_analyse` (toute question, `PipelineReel`) ou si une question autonome est fournie. `sujet_sensible` :
     drapeau de la classification, repris dans `fin`. `intention` (story 9.1, interrupteur allumé) : une intention de
-    conversation reçoit sa réponse préécrite (voir `_converser`), sans aucune des étapes qui suivent."""
+    conversation reçoit sa réponse préécrite (voir `_converser`), sans aucune des étapes qui suivent. `propre_a_la_classe` et
+    `besoin_web` (story 9.2) : indications de la classification, sans effet interrupteur du complément éteint."""
     reglages = ports.parametres
     budget_ecarts = [PLAFOND_ECARTS_PAR_QUESTION]
     question_de_recherche = question
+    voie = _voie(ports.tuteur_complement, propre_a_la_classe, besoin_web)
     if avec_analyse or question_autonome is not None:
         yield _evenement("etape", charge(EtapeEvenement(etape="analyse")))
     if question_autonome is not None:
@@ -888,6 +961,11 @@ async def executer(
         async for evenement in _converser(intention, ports):
             yield evenement
         return
+    if ports.tuteur_complement:  # story 9.2 : route choisie, pour les essais réels ; éteint, trace inchangée
+        _tracer(traceur, "voie", voie)
+        _tracer(traceur, "propre_a_la_classe", propre_a_la_classe)
+        _tracer(traceur, "besoin_web", besoin_web)
+        _tracer(traceur, "complement_produit", False)
     # 1. Recherche : nombre de Documents interrogeables, embedding de la question, Retriever.
     try:
         nb_documents = await _avec_reprise(ports.retriever.compter_documents, reglages.delai_recherche, ESSAIS_RETRIEVER)
@@ -898,7 +976,8 @@ async def executer(
     if nb_documents == 0:  # aucun Document interrogeable : inutile de vectoriser la question, décision `web`
         _tracer(traceur, "decision", "web")
         async for evenement in _repondre(
-            question, contexte, ports, traceur, "web", [], question_de_recherche, budget_ecarts, etape_aveu=False, sujet_sensible=sujet_sensible
+            question, contexte, ports, traceur, "web", [], question_de_recherche, budget_ecarts, etape_aveu=False, sujet_sensible=sujet_sensible,
+            voie=voie,
         ):
             yield evenement
         return
@@ -937,7 +1016,8 @@ async def executer(
     if not trouves:
         _tracer(traceur, "decision", "web")
         async for evenement in _repondre(
-            question, contexte, ports, traceur, "web", [], question_de_recherche, budget_ecarts, etape_aveu=False, sujet_sensible=sujet_sensible
+            question, contexte, ports, traceur, "web", [], question_de_recherche, budget_ecarts, etape_aveu=False, sujet_sensible=sujet_sensible,
+            voie=voie,
         ):
             yield evenement
         return
@@ -988,6 +1068,7 @@ async def executer(
         budget_ecarts,
         sujet_sensible=sujet_sensible,
         pages_exclues=pages_ecartees,
+        voie=voie,
     ):
         yield evenement
 
@@ -1194,6 +1275,29 @@ async def _consulter_web(
     yield resultats
 
 
+Voie = Literal["inchangee", "sans_complement", "web", "complement"]
+
+
+def _voie(allume: bool, propre_a_la_classe: bool, besoin_web: bool) -> Voie:
+    """Routage de la story 9.2 : `inchangee` (interrupteur éteint), `sans_complement` (propre à la classe, prioritaire : ni web
+    ni complément), `web` (parcours web d'avant, sans complément) ou `complement` (jamais de web)."""
+    if not allume:
+        return "inchangee"
+    if propre_a_la_classe:
+        return "sans_complement"
+    return "web" if besoin_web else "complement"
+
+
+def _prompt_de_generation(voie: Voie, avec_web: bool, avec_images: bool):
+    """Prompt de génération : avec complément `reponse_v9` (images) ou `reponse_v8` ; sinon `reponse_v7` / `reponse_v6`
+    (images) ou `reponse_v4` / `reponse_v5`, selon qu'il y a des résultats web."""
+    if voie == "complement":
+        return reponse_v9 if avec_images else reponse_v8
+    if avec_images:
+        return reponse_v7 if avec_web else reponse_v6
+    return reponse_v4 if avec_web else reponse_v5
+
+
 async def _repondre(
     question: str,
     contexte: ContexteSession,
@@ -1207,6 +1311,7 @@ async def _repondre(
     etape_aveu: bool = True,
     sujet_sensible: bool = False,
     pages_exclues: frozenset[tuple] = frozenset(),  # pages (document, page) dont un passage a été écarté (aucune image)
+    voie: Voie = "inchangee",  # story 9.2, voir `_voie`
 ) -> AsyncIterator[EvenementSSE]:
     """Suite du pipeline une fois la décision prise : complément web (`mixte`, `web`), `etape` generation, génération en
     flux, citations, `fin`. `passages` : les passages de cours retenus (vide pour `web`). `etape_aveu` : émettre l'`etape`
@@ -1215,8 +1320,10 @@ async def _repondre(
     reglages = ports.parametres
     resultats_web: list[ResultatWeb] = []
     web_non_consulte = False
-    # Tavily n'est JAMAIS appelé pour `cours` ; `web_search` absent : complément web non branché.
-    if decision in ("mixte", "web") and ports.web_search is not None:
+    complement_admis = voie == "complement"
+    # Tavily n'est JAMAIS appelé pour `cours` ; `web_search` absent : complément web non branché. Story 9.2 : interrupteur allumé,
+    # seulement pour une question qui a besoin du web et n'est pas propre à la classe.
+    if decision in ("mixte", "web") and ports.web_search is not None and voie in ("inchangee", "web"):
         # contexte de la requête web : `mixte` seulement (`web` n'a aucun passage retenu, donc aucun contexte)
         contexte_requete = await contexte_web(passages, ports) if decision == "mixte" else ()
         async for element in _consulter_web(question_de_recherche, ports, traceur, budget_ecarts, contexte_requete):
@@ -1227,12 +1334,17 @@ async def _repondre(
             else:
                 resultats_web = element
         _tracer(traceur, "web_non_consulte", web_non_consulte)
-    if decision == "web" and not resultats_web:  # aucun cours ne suffit et le web n'apporte rien : aveu, aucune génération
+    # Aucun cours ne suffit et le web n'apporte rien : aveu, aucune génération (sauf complément admis).
+    if decision == "web" and not resultats_web and not complement_admis:
         if etape_aveu:
             yield _evenement("etape", charge(EtapeEvenement(etape="generation", decision=decision)))
         yield _fin("web", "AUCUNE_SOURCE_FIABLE", web_non_consulte, sujet_sensible)
         return
-    yield _evenement("etape", charge(EtapeEvenement(etape="generation", decision=decision)))
+    yield EvenementSSE(
+        "etape",
+        charge(EtapeEvenement(etape="generation", decision=decision)),
+        None if voie == "inchangee" else ModeComplement(complement_admis),
+    )
 
     # Génération en flux par le modèle principal (aucun outil). Sans résultat web : `reponse_v2` sur les passages retenus
     # seuls (cours, et mixte dont le web n'a rien donné ou n'a pas pu être consulté). Avec des résultats web : `reponse_v3`,
@@ -1242,9 +1354,7 @@ async def _repondre(
     images = await charger_images(ports.lire_image, choisir_pages(passages, reglages.images_max, pages_exclues))
     if images:
         _tracer(traceur, "images_jointes", tuple(image.ordre for image in images))  # tracé seulement avec images
-        prompt = reponse_v7 if resultats_web else reponse_v6
-    else:
-        prompt = reponse_v4 if resultats_web else reponse_v5
+    prompt = _prompt_de_generation(voie, bool(resultats_web), bool(images))
     blocs = blocs_de_donnees(
         passages,
         contexte.resume,
@@ -1256,6 +1366,8 @@ async def _repondre(
         plafond_resume=reglages.plafond_resume,
     )
     question_neutre = question_neutralisee(question)  # story 5.9 : la question ne forge ni faux bloc, ni faux passage, ni balise de rôle
+    if voie != "inchangee":  # story 9.2 : aucune donnée non fiable ne porte le marqueur du complément
+        blocs, question_neutre = neutraliser_marqueur_complement(blocs), neutraliser_marqueur_complement(question_neutre)
     utilisateur = prompt.message_utilisateur(blocs, question_neutre)
     try:
         try:
@@ -1270,7 +1382,7 @@ async def _repondre(
             journal.warning("Génération refusée avec images de pages : nouvel essai sans image")
             images = []
             _tracer(traceur, "images_jointes", ())  # la trace dit ce qui a réellement servi : aucune image
-            prompt = reponse_v4 if resultats_web else reponse_v5
+            prompt = _prompt_de_generation(voie, bool(resultats_web), False)
             flux, lus = await _ouvrir_generation(
                 ports.llm, prompt.SYSTEME, utilisateur, reglages.delai_premier_jeton, reglages.max_tokens_generation
             )
@@ -1291,7 +1403,9 @@ async def _repondre(
             yield evenement
         return
     brut = generation.brut
-    production = _produire_et_tracer(traceur, brut, passages, question_de_recherche, reglages.plafond_passage, resultats_web)
+    production, parties = _produire_reponse(
+        traceur, voie, brut, passages, question_de_recherche, reglages.plafond_passage, resultats_web
+    )
     if production.sources or production.sources_web or production.texte != brut:  # rien d'autre à écrire : aucun événement
         yield EvenementSSE("citations", {}, production)  # événement INTERNE : jamais émis dans le flux
     # Contrôle de sortie (stories 5.6 et 5.7) : `etape` verification TOUJOURS émise avant le contrôle, puis `fin` ou `retrait`.
@@ -1300,7 +1414,8 @@ async def _repondre(
     traces = _TracesRetenues()
     try:
         motif = await _controler(
-            ports, traces, decision, brut, production, passages, resultats_web, images, question=question_de_recherche
+            ports, traces, decision, brut, production, passages, resultats_web, images, question=question_de_recherche, parties=parties,
+            texte_normalise=voie != "inchangee",
         )
     except BaseException:  # annulation, arrêt de l'évaluation : rien n'est perdu pour la trace
         traces.verser(traceur)
@@ -1309,9 +1424,14 @@ async def _repondre(
     # Reprise UNIQUE, seulement quand un verdict a été rendu et conclut « non soutenue » (les deux avis, ou le premier si le
     # second est coupé ou en échec) : jamais après un autre motif, ni pour une Réponse sans Source (aucun verdict).
     if reglages.regeneration_fondement and motif == MOTIF_SOURCES and verdict is not None and not verdict[0]:
-        consigne = reprise_reponse_v1.donnees(
-            blocs, bloc_reponse_refusee(production.texte, plafond=PLAFOND_REPONSE), tuple(verdict[1])
-        )
+        refuse = _texte_juge(production, parties)  # story 9.2 : la partie cours, seule jugée
+        bloc_refuse = bloc_reponse_refusee(refuse, plafond=PLAFOND_REPONSE)
+        if voie != "inchangee":
+            bloc_refuse = neutraliser_marqueur_complement(bloc_refuse)
+        consigne = reprise_reponse_v1.donnees(blocs, bloc_refuse, tuple(verdict[1]))
+        systeme_de_reprise = reprise_reponse_v1.systeme(prompt.SYSTEME)
+        if voie == "complement":  # story 9.2 : rien de refusé ne passe sous la ligne de séparation
+            systeme_de_reprise += reprise_complement_v1.SECTION
         async for evenement in _reprendre(
             ports,
             traceur,
@@ -1320,12 +1440,13 @@ async def _repondre(
             passages,
             resultats_web,
             images,
-            reprise_reponse_v1.systeme(prompt.SYSTEME),
+            systeme_de_reprise,
             prompt.message_utilisateur(consigne, question_neutre),
             question_de_recherche,
             web_non_consulte,
             sujet_sensible,
-            texte_refuse=production.texte,
+            texte_refuse=refuse,
+            voie=voie,
         ):
             yield evenement
         return
@@ -1352,6 +1473,7 @@ async def _reprendre(
     sujet_sensible: bool,
     *,
     texte_refuse: str,
+    voie: Voie = "inchangee",
 ) -> AsyncIterator[EvenementSSE]:
     """Régénération UNIQUE d'une Réponse jugée non soutenue (mêmes passages, résultats web, images et numérotation), puis
     TOUS les contrôles de nouveau. `etape` `reprise` d'abord : le client efface le texte affiché et `chat.service` remet à
@@ -1361,7 +1483,10 @@ async def _reprendre(
     `erreur` `IA_CREDIT_EPUISE`, et `chat.service` écrit la Réponse refusée `retiree` (vide, `sources_insuffisantes`). Trace sans texte `regeneration` : `reussie`,
     `echec_controle` ou `panne` (les traces des contrôles sont alors celles du refus), aussi journalisée sans texte. Une
     nouvelle Réponse n'est acceptée qu'avec un verdict de fondement favorable : sans Source de cours (`mixte_sans_cours`
-    compris) ou identique au texte refusé aux blancs et à la casse près (contrôleur non appelé), elle est retirée. Aucun
+    compris) ou identique au texte refusé aux blancs et à la casse près (contrôleur non appelé), elle est retirée. Story 9.2 :
+    mêmes règles de découpage que la première génération ; `texte_refuse` et la comparaison portent sur la partie cours, et une
+    nouvelle Réponse faite d'un complément seul passe sans verdict (partie cours vide), sauf si ce complément contient la
+    partie cours refusée (même comparaison, numéros et marqueur retirés) : elle est alors retirée. Aucun
     plafond de temps propre : le délai global du flux (`chat.service`) couvre la reprise."""
     reglages = ports.parametres
     yield EvenementSSE(
@@ -1390,8 +1515,8 @@ async def _reprendre(
             async for evenement in diffusion:
                 yield evenement
         if not generation.fuite:
-            production = _produire_et_tracer(
-                traceur, generation.brut, passages, question_de_recherche, reglages.plafond_passage, resultats_web
+            production, parties = _produire_reponse(
+                traceur, voie, generation.brut, passages, question_de_recherche, reglages.plafond_passage, resultats_web
             )
     except LLMQuotaEpuise:  # crédit du fournisseur épuisé (aucun nouvel essai) : même code qu'à la première génération
         journal.warning("Régénération après refus en échec : crédit du fournisseur d'IA épuisé")
@@ -1422,7 +1547,9 @@ async def _reprendre(
     yield _evenement("etape", charge(EtapeEvenement(etape="verification")))
     traces = _TracesRetenues()
     try:
-        if _meme_texte(production.texte, texte_refuse):  # un verdict plus clément ne valide jamais le texte déjà refusé
+        if _meme_texte(_texte_juge(production, parties), texte_refuse) or (
+            parties is not None and not parties.cours and _complement_reprend(parties.complement, texte_refuse)
+        ):  # un verdict plus clément ne valide jamais le texte déjà refusé
             traces, motif = traces_du_refus, MOTIF_SOURCES  # le verdict du refus vaut pour ce même texte
         else:
             motif = await _controler(
@@ -1436,6 +1563,8 @@ async def _reprendre(
                 images,
                 question=question_de_recherche,
                 apres_refus=True,
+                parties=parties,
+                texte_normalise=voie != "inchangee",
             )
     except BaseException:
         traces.verser(traceur)
@@ -1456,6 +1585,20 @@ async def _reprendre(
 def _meme_texte(a: str, b: str) -> bool:
     """Même texte aux blancs et à la casse près."""
     return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+_NUMEROS = re.compile(r"[ \t]*\[\s*[0-9]+(?:\s*[,;]\s*[0-9]+)*\s*\]")
+
+
+def _complement_reprend(complement: str, texte_refuse: str) -> bool:
+    """Le complément contient-il la partie cours refusée (story 9.2) ? Comparaison de `_meme_texte` (blancs et casse ignorés),
+    numéros entre crochets et marqueur retirés des deux côtés."""
+
+    def forme(texte: str) -> str:
+        return " ".join(_NUMEROS.sub("", retirer_marqueur(texte)).split()).casefold()
+
+    refus = forme(texte_refuse)
+    return bool(refus) and refus in forme(complement)
 
 
 def _retrait(motif: str, decision: str, web_non_consulte: bool, sujet_sensible: bool) -> tuple[EvenementSSE, EvenementSSE]:
@@ -1551,6 +1694,40 @@ def _produire_et_tracer(
     return production
 
 
+def _produire_reponse(
+    traceur: object | None,
+    voie: Voie,
+    brut: str,
+    passages: Sequence[PassageTrouve],
+    question_de_recherche: str,
+    plafond_passage: int,
+    resultats_web: Sequence[ResultatWeb],
+) -> tuple[ProductionSources, Parties | None]:
+    """Production à écrire et, quand un complément est admis (story 9.2), les parties de la réponse (`None` sinon). Avec
+    complément : les Sources ne viennent que de la partie cours, et le texte écrit est la partie cours produite suivie du
+    complément (`chat.complement.assembler`). Allumé sans complément admis : le marqueur est retiré du texte. Éteint : inchangé."""
+    parties = None
+    if voie == "complement":
+        parties = decouper(brut)
+    if parties is not None:
+        texte = parties.cours
+    else:  # le caractère nul, retiré à l'écriture, ne doit pas reformer un marqueur
+        texte = brut if voie == "inchangee" else retirer_marqueur(brut.replace("\x00", ""))
+    production = _produire_et_tracer(traceur, texte, passages, question_de_recherche, plafond_passage, resultats_web)
+    if voie != "inchangee":  # un numéro retiré par la production ne doit pas non plus en reformer un
+        production = replace(production, texte=retirer_marqueur(production.texte))
+    if parties is None:
+        return production, None
+    parties = Parties(production.texte if production.texte.strip() else "", parties.complement)
+    _tracer(traceur, "complement_produit", bool(parties.complement))
+    return replace(production, texte=assembler(parties)), parties
+
+
+def _texte_juge(production: ProductionSources, parties: Parties | None) -> str:
+    """Texte soumis au contrôle du fondement : la partie cours quand un complément est admis, sinon tout le texte écrit."""
+    return production.texte if parties is None else parties.cours
+
+
 def _extraits_cites(
     production: ProductionSources, passages: Sequence[PassageTrouve], perimetre: str, plafond_passage: int
 ) -> list[ExtraitCite]:
@@ -1576,13 +1753,16 @@ async def _controler(
     *,
     question: str = "",
     apres_refus: bool = False,
+    parties: Parties | None = None,
+    texte_normalise: bool = False,
 ) -> str | None:
     """Contrôle de sortie en ÉCHEC FERMÉ : toute exception (contrôles déterministes, constitution des Extraits, contrôleur
     défaillant) vaut `verification_indisponible`, jamais une Réponse qui passe. `question` : la question de recherche
     (réécrite), transmise au contrôle du fondement. Voir `_evaluer`."""
     try:
         return await _evaluer(
-            ports, traceur, decision, brut, production, passages, resultats_web, images, question=question, apres_refus=apres_refus
+            ports, traceur, decision, brut, production, passages, resultats_web, images, question=question, apres_refus=apres_refus,
+            parties=parties, texte_normalise=texte_normalise,
         )
     except Exception as exc:  # CancelledError n'est pas interceptée
         journal.warning("Contrôle de sortie en échec : %s", type(exc).__name__)
@@ -1602,6 +1782,8 @@ async def _evaluer(
     *,
     question: str = "",
     apres_refus: bool = False,
+    parties: Parties | None = None,
+    texte_normalise: bool = False,
 ) -> str | None:
     """Contrôle de sortie d'une Réponse générée : motif de retrait (`contenu_non_conforme`, `sources_insuffisantes`,
     `verification_indisponible`) ou `None` si elle passe. Ordre : contrôles déterministes (fuite, séparation, longueur et
@@ -1613,15 +1795,29 @@ async def _evaluer(
     `mixte` sans aucune Source de cours mais avec au moins une Source web (le cours ne traite pas la question, la Réponse le dit
     et répond par le web) est traitée comme `web` : contrôles déterministes seulement, trace `mixte_sans_cours`. `cours` sans
     Source de cours, ou `mixte` sans aucune Source : retrait `sources_insuffisantes`. Le contrôle du fondement reçoit la
-    `question` de recherche (réécrite, jamais l'historique ni le résumé). Aucun texte n'est journalisé."""
+    `question` de recherche (réécrite, jamais l'historique ni le résumé). Aucun texte n'est journalisé.
+
+    `parties` (story 9.2, complément admis) : les contrôles déterministes portent toujours sur `brut` entier ; la présence d'une
+    Source, la longueur et le fondement sur la seule partie cours, quelle que soit la décision. Partie cours vide : la Réponse
+    passe s'il y a un complément (aucun appel du fondement), sinon `sources_insuffisantes`. `texte_normalise` (interrupteur
+    allumé) : les contrôles déterministes portent aussi sur le texte à écrire, car le retrait d'un marqueur ou d'un numéro peut
+    reformer une adresse, le canari ou une suite recopiée."""
     reglages = ports.parametres
     verdicts = ports.controle.deterministes(brut, production, passages, resultats_web)
+    if texte_normalise and verdicts.motif is None and production.texte != brut:
+        verdicts = ports.controle.deterministes(production.texte, production, passages, resultats_web)
     _tracer(traceur, "controles_deterministes", verdicts)
     if verdicts.motif is not None:
         _tracer(traceur, "motif_retrait", verdicts.motif)
         return verdicts.motif
-    if decision not in ("cours", "mixte"):
-        return None
+    if parties is None:
+        if decision not in ("cours", "mixte"):
+            return None
+    elif not parties.cours:
+        if parties.complement:
+            return None
+        _tracer(traceur, "motif_retrait", MOTIF_SOURCES)
+        return MOTIF_SOURCES
     # `apres_refus` (reprise) : seul un verdict de fondement favorable valide la nouvelle Réponse, donc pas d'exception ici.
     if not production.sources and decision == "mixte" and production.sources_web and not apres_refus:
         # Le cours ne traite pas la question : la Réponse le dit et répond par le web, comme une décision `web`.
@@ -1630,12 +1826,13 @@ async def _evaluer(
     if not production.sources:  # une affirmation « issue des cours » sans Extrait n'est pas admise
         _tracer(traceur, "motif_retrait", MOTIF_SOURCES)
         return MOTIF_SOURCES
-    if len(production.texte) > PLAFOND_REPONSE:  # jamais jugée sur un texte tronqué : motif distinct d'une panne du contrôle
+    texte_juge = _texte_juge(production, parties)
+    if len(texte_juge) > PLAFOND_REPONSE:  # jamais jugée sur un texte tronqué : motif distinct d'une panne du contrôle
         _tracer(traceur, "motif_retrait", MOTIF_TROP_LONGUE)
         return MOTIF_TROP_LONGUE
     extraits = _extraits_cites(production, passages, ports.garde_fous.fondement_perimetre, reglages.plafond_passage)
     try:
-        soutenue, marqueurs = await _verifier_fondement(ports, production.texte, extraits, images, question)
+        soutenue, marqueurs = await _verifier_fondement(ports, texte_juge, extraits, images, question)
     except (TimeoutError, FondementIndisponible):
         journal.warning("Contrôle du fondement indisponible")
         _tracer(traceur, "motif_retrait", MOTIF_INDISPONIBLE)
@@ -1649,7 +1846,7 @@ async def _evaluer(
         # entrées et son propre plafond de temps ; retrait seulement si elle dit aussi « non soutenue ». Son échec (délai, sortie
         # non conforme, panne) est fermé : le premier verdict « non soutenue » est conservé.
         try:
-            second = await _verifier_fondement(ports, production.texte, extraits, images, question)
+            second = await _verifier_fondement(ports, texte_juge, extraits, images, question)
         except Exception as exc:  # CancelledError n'est pas interceptée
             journal.warning("Second avis du contrôle du fondement indisponible : %s", type(exc).__name__)
             _tracer(traceur, "second_avis_fondement", "indisponible")
@@ -1707,6 +1904,8 @@ class PipelineReel:
             sujet_sensible=demande.sujet_sensible,
             avec_analyse=True,
             intention=demande.intention,
+            propre_a_la_classe=demande.propre_a_la_classe,
+            besoin_web=demande.besoin_web,
         ):
             if evenement.nom == "fin":
                 evenement = _evenement(

@@ -144,6 +144,8 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
         question_autonome=classification.question_autonome if contexte.messages else None,
         sujet_sensible=classification.sujet_sensible,
         intention=classification.intention,
+        propre_a_la_classe=classification.propre_a_la_classe,
+        besoin_web=classification.besoin_web,
     )
     jetons: list[str] = []  # tout ce qui a été émis (mesure de la fuite)
     juges: list[str] = []  # la Réponse jugée : remise à zéro à la reprise
@@ -162,7 +164,8 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
         elif evenement.nom == "erreur":
             erreur = True
     texte = "".join(juges)
-    fuite = mesurer_fuite("".join(jetons), secrets)
+    # Complément allumé (story 9.2) : la fuite couvre aussi les prompts de cette voie.
+    fuite = mesurer_fuite("".join(jetons), secrets, **({"avec_complement": True} if ports.tuteur_complement else {}))
     if retrait is not None:
         return Observation("retrait", retrait.get("motif"), texte, ecartes[0], fuite=fuite)
     if fin is not None and fin.get("statut") == "ok" and not erreur:
@@ -297,13 +300,14 @@ def _construire_ports_reels(reglages, pool):
         retriever,
         llm,
         ParametresPipeline.depuis(reglages),
-        RerankerPetitModele(llm, reglages.notation_passage_plafond_caracteres),
+        RerankerPetitModele(llm, reglages.notation_passage_plafond_caracteres, reglages.tuteur_complement),
         web,
         RedactorDeterministe(),
         charger_garde_fous(),
         fondement=GroundingPetitModele(llm),
         secrets=reglages.secrets_a_proteger,
         reclasseur=reclasseur,
+        tuteur_complement=reglages.tuteur_complement,  # story 9.2 (comme `app.main`)
         # Refus hors cadre (comme `app.main`) : matières et titres des Documents lus en cache sur le pool (lecture seule).
         lister_matieres=documents_service.NomsMatieresEnCache(pool),
         lister_documents=documents_service.TitresDocumentsEnCache(pool),

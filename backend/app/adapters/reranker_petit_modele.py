@@ -1,4 +1,4 @@
-"""Adaptateur du port `Reranker` sur le petit modèle (story 3.7 ; prompt `notation_v2` depuis la story 5.9) : réutilise `LLMClient.noter_passages`.
+"""Adaptateur du port `Reranker` sur le petit modèle (story 3.7 ; prompt `notation_v2` depuis la story 5.9, `notation_v3` avec le complément de la story 9.2) : réutilise `LLMClient.noter_passages`.
 
 Un seul appel (`MODELE_PETIT`, 15 s par appel, un nouvel essai dans `LLMClient`) note tous les passages. Les passages
 sont fournis dans des blocs de données délimités par `chat.blocs.blocs_de_notation` (neutralisation Unicode, texte
@@ -17,7 +17,7 @@ from app.modules.chat.blocs import blocs_de_notation
 from app.ports.llm_client import LLMClient, LLMIndisponible, LLMQuotaEpuise, SortieNonConforme
 from app.ports.reranker import RerankerIndisponible, RerankerQuotaEpuise
 from app.ports.retriever import PassageTrouve
-from app.prompts import notation_v2
+from app.prompts import notation_v2, notation_v3
 
 journal = logging.getLogger("app.chat")
 
@@ -34,18 +34,19 @@ def notes_valides(brutes: Sequence[tuple[int, int]], nombre: int) -> list[int]:
 
 
 class RerankerPetitModele:
-    def __init__(self, llm: LLMClient, plafond_passage: int = 2000) -> None:
+    def __init__(self, llm: LLMClient, plafond_passage: int = 2000, avec_complement: bool = False) -> None:
+        self._prompt = notation_v3 if avec_complement else notation_v2  # story 9.2 : interrupteur du complément
         self._llm = llm
         self._plafond_passage = plafond_passage
 
     async def noter(self, question: str, passages: Sequence[PassageTrouve]) -> list[int]:
         if not passages:
             return []
-        utilisateur = notation_v2.message_utilisateur(
+        utilisateur = self._prompt.message_utilisateur(
             blocs_de_notation(question, passages, plafond_passage=self._plafond_passage)
         )
         try:
-            brutes = await self._llm.noter_passages(notation_v2.SYSTEME, utilisateur, len(passages))
+            brutes = await self._llm.noter_passages(self._prompt.SYSTEME, utilisateur, len(passages))
         except SortieNonConforme:
             journal.warning("Notation des passages : sortie non conforme, tous les passages comptent pour 0")
             return [0] * len(passages)

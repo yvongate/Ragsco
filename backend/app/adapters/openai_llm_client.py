@@ -50,6 +50,7 @@ from app.ports.llm_client import (
 from app.prompts import (
     classification_question_v3,
     classification_question_v4,
+    classification_question_v5,
     classification_v1,
     fondement_v1,
     metadonnees_document_v1,
@@ -183,16 +184,27 @@ class OpenAILLMClient:
         )
 
     async def classer_question(
-        self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None, *, avec_intention: bool = False
+        self,
+        systeme: str,
+        utilisateur: str,
+        valider: Callable[[str], str] | None,
+        *,
+        avec_intention: bool = False,
+        avec_complement: bool = False,
     ) -> Classification:
         messages = [{"role": "system", "content": systeme}, {"role": "user", "content": utilisateur}]
+        prompt = classification_question_v4 if avec_intention else classification_question_v3
+        if avec_complement:
+            prompt = classification_question_v5
         return await self._completer(
             self._modele_petit,
             messages,
             "classification_question",
-            (classification_question_v4 if avec_intention else classification_question_v3).SCHEMA_SORTIE,
+            prompt.SCHEMA_SORTIE,
             self._delai_petit,
-            lambda brut: lire_classification(brut, valider, avec_intention=avec_intention),
+            lambda brut: lire_classification(
+                brut, valider, avec_intention=avec_intention, avec_complement=avec_complement
+            ),
         )
 
     async def resumer_session(self, systeme: str, utilisateur: str, valider: Callable[[str], str]) -> str:

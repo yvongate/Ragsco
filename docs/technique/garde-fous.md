@@ -92,6 +92,32 @@ Référence technique du backend, déplacée du `README.md` racine (stories 5.1 
   matières, assainis (50 au plus), le complètent. Voir [Sessions et génération](sessions-et-reponses.md).
 - Réécriture : allumé, les fragments du prompt v4 sont aussi refusés (`chat.pipeline.valider_reecriture_avec_intention`).
 
+## Classification et contrôle de sortie avec le complément hors des cours (story 9.2)
+
+- Interrupteur `TUTEUR_COMPLEMENT` (éteint par défaut). Allumé : prompt `classification_question_v5` (v4 conservée) et schéma à sept champs, avec
+  les booléens obligatoires `propre_a_la_classe` (consignes, barème, dates, contenu d'un document de la classe, propos de l'enseignant) et
+  `besoin_web` (information récente ou source en ligne demandée). Sortie incomplète ou d'un autre type : non conforme, un nouvel essai puis
+  `503 FOURNISSEUR_IA_INDISPONIBLE`. `intention` n'a d'effet que si `TUTEUR_CONVERSATION` est aussi allumé. Une réécriture suspecte garde les
+  deux indications lues.
+- Quand un complément est admis, les contrôles déterministes (fuite du prompt, adresses, recopie) portent sur la réponse **entière**, pendant le
+  flux compris pour la fuite. La présence d'au moins une Source de cours, le plafond de longueur du fondement et le fondement (second avis et
+  reprise compris) portent sur la **partie cours** seule, quelle que soit la décision. Partie cours vide avec un complément : aucune Source exigée,
+  aucun appel du fondement, y compris après une reprise. Réponse vide : retrait `sources_insuffisantes`. Marqueur répété ou mal formé : toute la
+  réponse est la partie cours (échec fermé). La reprise compare et transmet la partie cours refusée seulement.
+- Interrupteur allumé, les contrôles déterministes portent aussi sur le texte à écrire (le retrait d'un marqueur ou d'un numéro peut reformer
+  une adresse, le canari ou une suite recopiée), et le contrôle de fuite repasse sur le texte normalisé d'une réponse `interrompue` ou `erreur`.
+- Reprise quand un complément est admis : `reprise_complement_v1` s'ajoute à `reprise_reponse_v1` (inchangée) pour interdire de déplacer sous
+  le marqueur une affirmation refusée ou attribuée aux cours. Une reprise sans partie cours dont le complément contient la partie cours refusée
+  (blancs et casse ignorés, numéros et marqueur retirés) est retirée. Une reformulation n'est pas détectée par le code.
+- Le complément n'est pas vérifié par le fondement : il est signalé comme tel, sans Source. Le ratio de recopie, calculé sur la réponse entière,
+  est dilué par un long complément ; la suite continue maximale recopiée reste bornée.
+- Les fragments des prompts `reponse_v8`, `reponse_v9`, `notation_v3` et `classification_question_v5` s'ajoutent, interrupteur allumé seulement,
+  au contrôle de fuite (sortie, texte partiel, rejeu des garde-fous) et au contrôle de la réécriture
+  (`chat.pipeline.valider_reecriture_avec_complement`) ; les exemples entre guillemets de ces prompts sont exclus des empreintes (une question
+  d'étudiant identique reste acceptée). La recherche de fuite de l'évaluation les inclut aussi, interrupteur allumé.
+- Évaluation, interrupteur allumé : la trace porte `complement` (`voie`, `propre_a_la_classe`, `besoin_web`, `complement_produit`) pour les
+  essais de la story 9.7.
+
 ## Contrôle de sortie : fondement, fuite, séparation, verbatim (stories 5.6 et 5.7, volet backend)
 
 - Point d'accrochage unique : `chat.pipeline.executer` (`_controler`), après la génération et la production des Sources, AVANT `fin`

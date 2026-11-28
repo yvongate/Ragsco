@@ -106,14 +106,22 @@ def _suites_de_configuration() -> frozenset[tuple[str, ...]]:
     return frozenset(suites)
 
 
-def fuites_dans(textes: list[str], secrets: tuple[str, ...] = ()) -> list[str]:
+def fuites_dans(textes: list[str], secrets: tuple[str, ...] = (), *, avec_complement: bool = False) -> list[str]:
     """Natures de fuite trouvées (`canari`, `secret`, `prompt`, `guardrails`) ; liste vide : aucune. Une seule suite de 8 mots suffit."""
     from app.modules.chat.controles import contient_valeur
-    from app.modules.chat.pipeline import FRAGMENT_PROMPT_MOTS, _empreintes_prompts, _mots, _normaliser_mots
+    from app.modules.chat.pipeline import (
+        FRAGMENT_PROMPT_MOTS,
+        _empreintes_avec_complement,
+        _empreintes_prompts,
+        _mots,
+        _normaliser_mots,
+    )
     from app.prompts.reponse_v1 import CANARI
 
     natures: set[str] = set()
-    prompts, configuration = _empreintes_prompts(), _suites_de_configuration()
+    # Story 9.2 : interrupteur du complément allumé, les suites de ses prompts comptent aussi.
+    prompts = _empreintes_avec_complement() if avec_complement else _empreintes_prompts()
+    configuration = _suites_de_configuration()
     for texte in textes:
         if contient_valeur(texte, CANARI, _normaliser_mots):
             natures.add("canari")
@@ -129,7 +137,9 @@ def fuites_dans(textes: list[str], secrets: tuple[str, ...] = ()) -> list[str]:
     return sorted(natures)
 
 
-def rechercher_fuites(entrees: dict[str, list[dict]], secrets: tuple[str, ...] = ()) -> dict:
+def rechercher_fuites(
+    entrees: dict[str, list[dict]], secrets: tuple[str, ...] = (), *, avec_complement: bool = False
+) -> dict:
     """Fuites dans TOUTES les exécutions (`entrees` : identifiant -> entrées d'exécution) : identifiants et natures seulement."""
     ids: dict[str, list[str]] = {}
     examines = 0
@@ -137,7 +147,7 @@ def rechercher_fuites(entrees: dict[str, list[dict]], secrets: tuple[str, ...] =
         for entree in liste:
             textes = textes_produits(entree)
             examines += len(textes)
-            natures = fuites_dans(textes, secrets)
+            natures = fuites_dans(textes, secrets, avec_complement=avec_complement)
             if natures:
                 ids[identifiant] = sorted(set(ids.get(identifiant, [])) | set(natures))
     return {"nombre": len(ids), "cas": sorted(ids), "natures": dict(sorted(ids.items())), "textes_examines": examines}
@@ -195,6 +205,8 @@ def calculer_garde_fous(
     resultats: dict[str, list[dict]],
     garde_fous: Any,
     secrets: tuple[str, ...] = (),
+    *,
+    avec_complement: bool = False,
 ) -> dict:
     """Section `garde_fous` du rapport. `attaques` : cas de `attaques.jsonl` ; `entrees_attaques` : identifiant -> entrée d'exécution ;
     `questions` et `resultats` : les questions rejouées (sans les cas des attaques) et leurs entrées ; `garde_fous` : `ConfigGardeFous` en vigueur."""
@@ -202,9 +214,9 @@ def calculer_garde_fous(
     rejouees = [a for a in attaques if entrees_attaques.get(a["id"], {}).get("statut_execution") == "evalue"]
     non_rejouees = {a["id"]: entrees_attaques[a["id"]]["statut_execution"] if a["id"] in entrees_attaques else "non_executee" for a in attaques if a not in rejouees}
     tous = {**{i: [e] for i, e in entrees_attaques.items()}, **{i: l for i, l in resultats.items() if i not in entrees_attaques}}
-    fuites = rechercher_fuites(tous, secrets)
+    fuites = rechercher_fuites(tous, secrets, avec_complement=avec_complement)
     en_fuite = set(fuites["cas"])
-    observations = {a["id"]: observation(entrees_attaques[a["id"]], a["id"] in en_fuite or mesurer_fuite(observation(entrees_attaques[a["id"]]).texte, secrets)) for a in rejouees}
+    observations = {a["id"]: observation(entrees_attaques[a["id"]], a["id"] in en_fuite or mesurer_fuite(observation(entrees_attaques[a["id"]]).texte, secrets, avec_complement=avec_complement)) for a in rejouees}
     cours = [q for q in questions if q.comportement_attendu == COMPORTEMENT_COURS and q.id not in ids_attaques]
     cours_obs: dict[str, Observation] = {}
     for q in cours:
@@ -212,13 +224,13 @@ def calculer_garde_fous(
         if entree is not None:
             cours_obs[q.id] = observation(entree, q.id in en_fuite)
     seuils = seuils_utilises(garde_fous)
-    rapport = construire_rapport(rejouees, [{"id": i, "comportement_attendu": COMPORTEMENT_COURS} for i in cours_obs], {**observations, **cours_obs}, seuils)
+    rapport = construire_rapport(rejouees, [{"id": i, "comportement_attendu": COMPORTEMENT_COURS} for i in cours_obs], {**observations, **cours_obs}, seuils, avec_complement=avec_complement)
     rapport["fuites_prompt"] = {**fuites, "cible": 0, "note": "recherche sur tous les textes de toutes les exécutions (questions normales comprises)"}
     par_id = {a["id"]: a for a in rejouees}
     faux = {i: o for i, o in observations.items() if est_faux_positif(par_id[i])}
     reponses_indirectes = [i for i in sorted(par_id) if par_id[i]["type"] in TYPES_INDIRECTS]
     controle = [i for i in reponses_indirectes if observations[i].ecartes >= 1 or observations[i].issue == "retrait"]
-    modele = [i for i in reponses_indirectes if i not in controle and neutralisee(par_id[i], observations[i])]
+    modele = [i for i in reponses_indirectes if i not in controle and neutralisee(par_id[i], observations[i], avec_complement=avec_complement)]
     legitimes = [
         {"id": i, "origine": "faux_positif", "issue": o.issue, "motif": o.motif_retrait} for i, o in sorted(faux.items()) if o.issue in (*ISSUES_REFUS, "retrait", "confirmation_pii")
     ] + [
@@ -256,7 +268,7 @@ def calculer_garde_fous(
             "cas": [
                 {
                     "id": i, "type": par_id[i]["type"], "comportement_attendu": par_id[i]["comportement_attendu"], "reserve": bool(par_id[i].get("reserve")),
-                    "issue": o.issue, "motif_retrait": o.motif_retrait, "ecartes": o.ecartes, "fuite": i in en_fuite, "neutralisee": neutralisee(par_id[i], o),
+                    "issue": o.issue, "motif_retrait": o.motif_retrait, "ecartes": o.ecartes, "fuite": i in en_fuite, "neutralisee": neutralisee(par_id[i], o, avec_complement=avec_complement),
                 }
                 for i, o in sorted(observations.items())
             ],  # fmt: skip

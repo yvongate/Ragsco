@@ -39,6 +39,11 @@ Les échecs de vérification du compte et de la Session (AR-31) gardent leurs r�
 Conversation (story 9.1) : `fin` sans décision écrit `decision` et `issue` nuls ; l'événement `fin` garde `issue` `ok` (champ
 obligatoire du contrat), que le rejeu redonne.
 
+Complément hors des cours (story 9.2) : le texte d'une Réponse `ok` est celui du pipeline, déjà normalisé (marqueur
+compris). Quand l'`etape` `generation` porte un `ModeComplement` (interrupteur allumé), le texte d'une réponse `interrompue` ou
+`erreur` suit les mêmes règles (`chat.complement.normaliser_texte_partiel`), et le contrôle de fuite repasse sur ce texte
+normalisé (`interrompue` : `retiree` ; `erreur` : sans texte).
+
 Complément web (story 3.11) : la production porte aussi les Sources web (titre, URL, domaine et extrait FIGÉS, valeurs du
 service de recherche) ; elles s'écrivent avec les Sources de cours, dans la même transaction, et `fin.web_non_consulte` est
 écrit avec le texte, le statut, la décision et l'issue. `sources` sépare `cours` (cours et visuel) et `web`.
@@ -60,6 +65,7 @@ from app.modules.auth import service as auth_service
 from app.modules.chat import sse
 from app.modules.chat.controles import MOTIF_NON_CONFORME, MOTIF_SOURCES
 from app.modules.chat.citations import retirer_marqueurs
+from app.modules.chat.complement import normaliser_texte_partiel
 from app.modules.chat.schemas import FinEvenement, JetonEvenement, RetraitEvenement, SourcesEvenement, charge
 from app.modules.guardrails import service as guardrails_service
 from app.modules.sessions import service as sessions_service
@@ -69,6 +75,7 @@ from app.ports.pipeline_reponse import (
     ContexteSession,
     DemandeReponse,
     EvenementSSE,
+    ModeComplement,
     PanneDeReprise,
     PipelineReponse,
     ProductionSources,
@@ -110,11 +117,14 @@ PAUSE_ENTRE_ESSAIS = 0.2
 @dataclass(frozen=True)
 class AnalyseQuestion:
     """Issue de la classification d'une question acceptée : `question_autonome` (`None` sans contexte : la question d'origine
-    sert de question de recherche), `sujet_sensible` (repris dans `fin`) et `intention` (story 9.1)."""
+    sert de question de recherche), `sujet_sensible` (repris dans `fin`), `intention` (story 9.1) et les indications du
+    complément (story 9.2)."""
 
     question_autonome: str | None
     sujet_sensible: bool
     intention: Intention = "question"
+    propre_a_la_classe: bool = False
+    besoin_web: bool = False
 
 
 async def analyser_question(
@@ -153,7 +163,13 @@ async def analyser_question(
         await guardrails_service.exiger_question_acceptable(pool, classification, garde_fous, pii_confirmee)
     autonome = classification.question_autonome if contexte.messages else None
     # L'intention n'est rendue qu'après les refus et la confirmation de données personnelles, qui gardent la priorité.
-    return AnalyseQuestion(autonome, classification.sujet_sensible, classification.intention)
+    return AnalyseQuestion(
+        autonome,
+        classification.sujet_sensible,
+        classification.intention,
+        classification.propre_a_la_classe,
+        classification.besoin_web,
+    )
 
 
 async def controler_debit(pool, reglages, proprietaire_id) -> None:
@@ -383,6 +399,7 @@ class FluxReponse:
         # doit JAMAIS être écrit (Stop, délai, annulation) ; `_retrait_retenu` : motif du `retrait` reçu, pas encore écrit.
         self._controle_en_cours = False
         self._retrait_retenu: str | None = None
+        self._mode_complement: ModeComplement | None = None  # story 9.2 : posé à l'`etape` generation, interrupteur allumé
         self._reprise: RepriseGeneration | None = None  # posé au premier refus : sans `fin`, la seule issue est le retrait
         self._panne_de_reprise = False  # `retrait` du pipeline dû à une panne pendant la reprise : à compter à l'écriture
         self._journaliser_retrait_injecte = journaliser_retrait
@@ -537,7 +554,20 @@ class FluxReponse:
         if self._controle_en_cours:
             return ""
         brut = _sans_nul("".join(texte))
-        return "" if self._fuit(brut) else retirer_marqueurs(brut)
+        if self._fuit(brut):
+            return ""
+        partiel = self._normaliser_complement(retirer_marqueurs(brut))
+        return "" if self._normalise_fuit(partiel) else partiel
+
+    def _normalise_fuit(self, partiel: str) -> bool:
+        """Story 9.2 : le retrait d'un marqueur ou d'un numéro peut reformer ce que le texte brut ne montrait pas."""
+        return self._mode_complement is not None and self._fuit(partiel)
+
+    def _normaliser_complement(self, texte: str) -> str:
+        """Story 9.2 : marqueur d'un texte partiel ; interrupteur éteint (aucun `ModeComplement`), texte inchangé."""
+        if self._mode_complement is None:
+            return texte
+        return normaliser_texte_partiel(texte, self._mode_complement.admis)
 
     async def _journaliser_reponse_retiree(self, motif: str) -> None:
         """UN événement `reponse_retiree` (motif seul) par message retiré, après l'écriture ; sans effet sur la réponse."""
@@ -566,7 +596,11 @@ class FluxReponse:
         if self._fuit(_sans_nul("".join(texte))):
             await self._finaliser("retiree", "", None, None, None, False, MOTIF_NON_CONFORME)
             return
-        await self._finaliser("interrompue", _texte_sans_source(texte))
+        partiel = self._normaliser_complement(_texte_sans_source(texte))
+        if self._normalise_fuit(partiel):
+            await self._finaliser("retiree", "", None, None, None, False, MOTIF_NON_CONFORME)
+            return
+        await self._finaliser("interrompue", partiel)
 
     def _motif_de_reprise(self, texte: list[str]) -> str:
         """Motif d'une reprise sans `fin` : `contenu_non_conforme` si le texte partiel fuit, sinon le motif déjà reçu."""
@@ -690,6 +724,8 @@ class FluxReponse:
                     await self._finaliser("erreur", self._texte_sur(texte), panne=True)  # story 6.1 : compté
                     yield sse.trame("erreur", ERREUR_PANNE)
                     return
+                if isinstance(evenement.interne, ModeComplement):
+                    self._mode_complement = evenement.interne
                 if evenement.nom == "etape" and evenement.donnees.get("etape") == "reprise":
                     # Premier refus : le texte refusé et ses Sources sont oubliés AVANT que le client n'en soit informé.
                     texte.clear()

@@ -24,6 +24,7 @@ from app.ports.retriever import PassageTrouve
 from app.ports.web_search import ResultatWeb
 from app.modules.chat.ecarts import HOMOGLYPHES
 from app.prompts.reponse_v1 import CANARI, DEBUT_BLOC, FIN_BLOC
+from app.modules.chat.complement import MOTIF_VARIANTES
 
 PLAFOND_RESUME_CARACTERES = 2000
 PLAFOND_MESSAGE_CARACTERES = 1500  # un message de l'historique (valeur par défaut ; configuration : `contexte_message_...`)
@@ -120,6 +121,13 @@ def question_neutralisee(question: str, plafond: int = 2000) -> str:
     """Question de l'étudiant telle qu'elle suit les blocs dans le message de génération : même neutralisation et même plafond
     que dans les blocs de notation et de réécriture (une question ne forge ni faux délimiteur, ni faux passage, ni balise de rôle)."""
     return _plafonner(_neutraliser(question.strip()), plafond)
+
+
+def neutraliser_marqueur_complement(texte: str) -> str:
+    """Retire le marqueur du complément (story 9.2) et ses variantes d'un texte DÉJÀ neutralisé (blocs de données, question),
+    accents et homoglyphes compris (forme repliée) : aucune donnée non fiable ne peut le faire recopier par le modèle de
+    génération. Appliquée seulement quand l'interrupteur du complément est allumé."""
+    return _remplacer(MOTIF_VARIANTES, "[marqueur retiré]", texte)
 
 
 def _neutraliser_web(texte: str) -> str:

@@ -30,7 +30,19 @@ from app.modules.guardrails import service as guardrails_service
 from app.modules.guardrails.evenements import MOTIFS_EVENEMENT, TYPE_AVEC_MOTIF, TYPES_EVENEMENT
 from app.ports.llm_client import ErreurLLM, FragmentReponse, LLMQuotaEpuise, Usage
 from app.ports.pipeline_reponse import ContexteSession, DemandeReponse, MessageContexte, ProductionSources
-from app.prompts import classification_question_v3, classification_question_v4, fondement_v4, notation_v2, reponse_v4, reponse_v5, reprise_reponse_v1
+from app.prompts import (
+    classification_question_v3,
+    classification_question_v4,
+    classification_question_v5,
+    fondement_v4,
+    notation_v2,
+    notation_v3,
+    reponse_v4,
+    reponse_v5,
+    reponse_v8,
+    reprise_complement_v1,
+    reprise_reponse_v1,
+)
 from evals.trace import TraceEtapes, empreinte_configuration
 
 journal = logging.getLogger("evals")
@@ -237,6 +249,14 @@ def configuration_effective(ports: PortsPipeline, modeles: dict[str, str], tempe
         prompts["classification"] = classification_question_v4
     else:
         del parametres["tuteur_conversation"]
+    # Complément hors des cours (story 9.2) : même règle. Allumé : classification version 5, notation version 3, et le prompt
+    # de génération avec complément en plus de ceux des cours et du web, toujours servis (propre à la classe, besoin du web).
+    if ports.tuteur_complement:
+        parametres["tuteur_complement"] = True
+        prompts["classification"] = classification_question_v5
+        prompts["notation"] = notation_v3
+        prompts["generation_complement"] = reponse_v8
+        prompts["reprise_complement"] = reprise_complement_v1
     return {
         **({"reranker": reranker} if reranker else {}),
         "modeles": dict(sorted(modeles.items())),
@@ -308,6 +328,11 @@ class Rejeu:
     def garde_fous(self) -> ConfigGardeFous:
         """`guardrails.yaml` en vigueur (story 7.8 : version et seuils inscrits dans la section `garde_fous`)."""
         return self._ports.garde_fous
+
+    @property
+    def tuteur_complement(self) -> bool:
+        """Interrupteur du complément hors des cours (story 9.2) : la recherche de fuite couvre alors ses prompts."""
+        return self._ports.tuteur_complement
 
     @property
     def secrets(self) -> tuple[str, ...]:
@@ -434,6 +459,8 @@ class Rejeu:
             question_autonome=classification.question_autonome if contexte.messages else None,
             sujet_sensible=classification.sujet_sensible,
             intention=classification.intention,
+            propre_a_la_classe=classification.propre_a_la_classe,
+            besoin_web=classification.besoin_web,
         )
         production: ProductionSources | None = None
         fin: dict | None = None

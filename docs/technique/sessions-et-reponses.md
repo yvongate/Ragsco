@@ -96,6 +96,31 @@ Réponse refusée est écrite `retiree` vide puis ce même code est émis) ; éc
   n'écrit pas `issue` quand `decision` est nul. Le rejeu redonne `issue` `ok`.
 - Régénération et relance : la classification est refaite et la même voie s'applique. Limites de débit inchangées.
 
+## Complément hors des cours (story 9.2, volet backend)
+
+- Interrupteur `TUTEUR_COMPLEMENT` (éteint par défaut ; éteint : prompts, schémas, décision, appels web, contrôles, texte écrit et empreintes
+  d'évaluation inchangés). Allumé : `classification_question_v5` rend aussi `propre_a_la_classe` et `besoin_web`, transportés par
+  `AnalyseQuestion` puis `DemandeReponse` jusqu'à `chat.pipeline.executer` (régénération, relance et rejeux d'évaluation compris) ; la notation
+  est `notation_v3` (pour une demande de définition, un passage qui utilise la notion sans la définir est noté 2 au plus). `decider` est inchangée.
+- Routage : `propre_a_la_classe` (prioritaire) : ni web ni complément, prompts de cours (`reponse_v5`, `reponse_v6`), décision `web` : aveu
+  `AUCUNE_SOURCE_FIABLE`. Sinon `besoin_web` : parcours web habituel, sans complément. Sinon : le port `WebSearch` n'est jamais appelé,
+  génération avec `reponse_v8` (`reponse_v9` avec images), y compris sans passage (décision `web`, aucun passage trouvé, aucun Document
+  interrogeable : alors ni embedding ni recherche), `fin` `issue` `ok`.
+- Marqueur `[[HORS_COURS]]` (`chat.complement`, fonctions pures) : reconnu seulement s'il apparaît une seule fois, seul sur sa ligne (trois
+  espaces de tête au plus) et hors bloc de code. Texte écrit : partie cours, ligne vide, marqueur, complément ; marqueur puis complément sans
+  partie cours ; complément vide : marqueur supprimé. Tout `[n]` est retiré du complément selon la règle des citations (un numéro dans du code,
+  ou collé à un mot comme `tab[1]`, n'est pas une citation : il reste). Marqueur répété ou mal formé, ou complément non admis : tout le texte
+  est la partie cours et le marqueur en est retiré. Les variantes proches (casse, espace ou tiret, barres obliques d'échappement) ne sont jamais
+  reconnues et sont retirées du texte écrit (même motif que la neutralisation des données). Un complément sans aucune lettre ni aucun chiffre
+  (filet, bloc de code vide, caractères invisibles) compte pour vide. Le marqueur reste en base : l'interface (story 9.3) s'en sert pour afficher le bloc, aucune
+  migration. La contrainte de la migration `0014` admet déjà `web` / `ok` sans Source.
+- Réponses `interrompue` ou `erreur` : l'`etape` `generation` porte en interne `ModeComplement` ; `chat.service` normalise le marqueur du texte
+  partiel (un début de marqueur en fin de texte disparaît).
+- Les blocs de données de la génération (passages, web, historique, résumé), la question et la réponse refusée d'une reprise sont débarrassés du
+  marqueur (casse, espaces et homoglyphes compris).
+- Limite connue : le code garantit la séparation, pas que le modèle ne place jamais dans le complément une affirmation sur le cours ; seul le
+  prompt l'interdit (mesure prévue à la story 9.7). Voir [Garde-fous](garde-fous.md) pour les contrôles.
+
 ## Notation des passages et décision cours / mixte / web (story 3.7, volet backend)
 
 - Migration `0012_decision_reponse.sql` (l'epic prévoyait `0011`, déjà prise) : `messages.decision` (`cours|mixte|web`) et

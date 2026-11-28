@@ -391,6 +391,7 @@ def construire_rapport(
         garde_fous = calculer_garde_fous(
             contexte_garde_fous["attaques"], {i: l[0] for i, l in execution.attaques.items()}, selection, execution.resultats,
             contexte_garde_fous["garde_fous"], tuple(contexte_garde_fous.get("secrets") or ()),
+            avec_complement=bool(contexte_garde_fous.get("avec_complement")),
         )  # fmt: skip
         bloquantes_gf, infos_gf = alertes_garde_fous(garde_fous)
         blocantes += bloquantes_gf

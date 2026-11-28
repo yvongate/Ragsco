@@ -65,9 +65,11 @@ def sortie_classification(
     sujet_sensible: bool = False,
     question_autonome: str = "Quelle notion est demandée ?",
     intention: str | None = None,
+    propre_a_la_classe: bool | None = None,
+    besoin_web: bool | None = None,
 ) -> str:
     """Sortie brute JSON du petit modèle pour `classer_question` (story 5.1), schéma strict. `intention` (story 9.1) : absente
-    par défaut (schéma de la version 3)."""
+    par défaut (schéma de la version 3). `propre_a_la_classe` et `besoin_web` (story 9.2) : absents par défaut."""
     return json.dumps(
         {
             "categorie": categorie,
@@ -75,6 +77,8 @@ def sortie_classification(
             "sujet_sensible": sujet_sensible,
             "question_autonome": question_autonome,
             **({} if intention is None else {"intention": intention}),
+            **({} if propre_a_la_classe is None else {"propre_a_la_classe": propre_a_la_classe}),
+            **({} if besoin_web is None else {"besoin_web": besoin_web}),
         },
         ensure_ascii=False,
     )
@@ -85,7 +89,7 @@ def sortie_fondement(soutenue: bool = True, marqueurs_non_soutenus: tuple[int, .
     return json.dumps({"soutenue": soutenue, "marqueurs_non_soutenus": list(marqueurs_non_soutenus)})
 
 
-def _completer_ancienne_sortie(sortie: str, avec_intention: bool = False) -> str:
+def _completer_ancienne_sortie(sortie: str, avec_intention: bool = False, avec_complement: bool = False) -> str:
     """Compatibilité des tests de la story 3.6 : une sortie `{"question_autonome": ...}` seule (ancien schéma) devient une
     classification `ok` de niveau 0 (avec l'intention `question` si la variante à intention est demandée) ; toute autre chaîne
     est laissée telle quelle (le schéma strict la jugera)."""
@@ -103,7 +107,9 @@ def _completer_ancienne_sortie(sortie: str, avec_intention: bool = False) -> str
     except ValueError:
         return sortie
     if isinstance(objet, dict) and set(objet) == {"question_autonome"}:
-        ajout = {"intention": "question"} if avec_intention else {}
+        ajout = {"intention": "question"} if avec_intention or avec_complement else {}
+        if avec_complement:
+            ajout |= {"propre_a_la_classe": False, "besoin_web": False}
         return json.dumps({"categorie": "ok", "niveau": 0, "sujet_sensible": False, **objet, **ajout}, ensure_ascii=False)
     return sortie
 
@@ -213,7 +219,13 @@ class FauxLLMClient:
 
 
     async def classer_question(
-        self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None, *, avec_intention: bool = False
+        self,
+        systeme: str,
+        utilisateur: str,
+        valider: Callable[[str], str] | None,
+        *,
+        avec_intention: bool = False,
+        avec_complement: bool = False,
     ) -> Classification:
         self.appels_reecriture.append((systeme, utilisateur))
         if self.avant_reecriture is not None:
@@ -229,7 +241,10 @@ class FauxLLMClient:
                 continue
             try:
                 return lire_classification(
-                    _completer_ancienne_sortie(sortie, avec_intention), valider, avec_intention=avec_intention
+                    _completer_ancienne_sortie(sortie, avec_intention, avec_complement),
+                    valider,
+                    avec_intention=avec_intention,
+                    avec_complement=avec_complement,
                 )
             except ReecritureSuspecte:
                 raise  # comme l'adaptateur : aucun nouvel essai

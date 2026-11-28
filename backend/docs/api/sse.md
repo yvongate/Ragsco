@@ -45,6 +45,16 @@ Un flux est une suite d'événements qui se termine par exactement un événemen
    classée ; le refus `422 HORS_CADRE` reste prioritaire. La régénération suit la même voie et le rejeu redonne la même `fin`. Changement
    compatible : les noms d'événements et les champs sont inchangés (version du contrat : `1`).
 
+9. Complément hors des cours (interrupteur serveur `TUTEUR_COMPLEMENT`, éteint par défaut) : quand la question n'est ni propre à la classe ni en
+   besoin du web, aucune recherche web n'a lieu (pas d'`etape` `recherche` `source: "web"`) et une génération suit toujours, même pour la décision
+   `web` ou sans aucun Document interrogeable (sans `etape` `notation` quand aucun passage n'a été cherché ou trouvé). La réponse peut porter, après
+   la partie tirée des cours, un complément séparé par une ligne contenant seulement `[[HORS_COURS]]`. Les `jeton` transportent le texte brut du
+   modèle ; le texte **enregistré** (rejeu, `GET …/messages`) est normalisé par le serveur : partie cours, ligne vide, `[[HORS_COURS]]`, complément
+   (ou `[[HORS_COURS]]` puis complément sans partie cours), sans aucun marqueur `[n]` dans le complément. Il contient le marqueur une fois au plus,
+   et seulement quand un complément a été admis. Les Sources (`sources`) ne viennent que de la partie cours : une réponse faite d'un complément seul
+   n'en a aucune, et `fin` peut alors porter `decision: "web"`, `issue: "ok"` sans événement `sources`. Les contrôles de la règle 4 et la reprise
+   s'appliquent. Changement compatible : les noms d'événements et les champs sont inchangés (version du contrat : `1`).
+
 Un rejeu (voir plus bas) n'émet aucun `etape`.
 
 ## Événements
@@ -105,7 +115,8 @@ masquée. Toujours suivi de `fin` avec `statut: "retiree"`.
 ### `fin`
 
 Dernier événement d'une réponse réussie. `decision` : `cours` (réponse tirée des cours), `mixte` (cours et complément web, ou cours seuls si le
-web n'a pas pu être consulté) ou `web` (aucun cours ne suffit) ; `null` pour une réponse de conversation (règle 8). `issue` : `ok`, ou `AUCUNE_SOURCE_FIABLE` (aveu : aucune génération, message vide).
+web n'a pas pu être consulté) ou `web` (aucun cours ne suffit) ; `null` pour une réponse de conversation (règle 8). Avec le complément hors des cours (règle 9), `web` et `issue: "ok"` désignent aussi une
+réponse sans aucune Source. `issue` : `ok`, ou `AUCUNE_SOURCE_FIABLE` (aveu : aucune génération, message vide).
 `web_non_consulte` est vrai quand le complément web était nécessaire mais n'a pas pu être consulté. `sujet_sensible` est repris de la classification
 de la question.
 

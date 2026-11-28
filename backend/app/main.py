@@ -305,7 +305,7 @@ def creer_application(
             app.state.retriever,
             llm_client,
             ParametresPipeline.depuis(settings),
-            RerankerPetitModele(llm_client, settings.notation_passage_plafond_caracteres),
+            RerankerPetitModele(llm_client, settings.notation_passage_plafond_caracteres, settings.tuteur_complement),
             web_search,
             redactor or RedactorDeterministe(),
             garde_fous,
@@ -323,11 +323,14 @@ def creer_application(
             # Requête web contextualisée (`mixte`) : mots-clés générés des Documents actifs (même cache), repli sur la matière.
             lire_mots_cles=documents_service.MotsClesDocumentsEnCache(pool),
             reclasseur=reclasseur_cree,
+            tuteur_complement=settings.tuteur_complement,  # story 9.2 : interrupteur du complément hors des cours
         )
     )
     # Stories 5.6 et 5.7 : contrôle déterministe de fuite appliqué aux textes `interrompue` / `erreur` par `chat.service`, et fonction
     # d'écriture de l'événement `reponse_retiree` (`None` : `guardrails.service.journaliser` ; remplaçable par un collecteur en mémoire).
-    app.state.detecteur_fuite = controle_de_sortie(garde_fous, settings.secrets_a_proteger).fuite
+    app.state.detecteur_fuite = controle_de_sortie(
+        garde_fous, settings.secrets_a_proteger, settings.tuteur_complement
+    ).fuite
     app.state.journaliser_retrait = None
     app.state.limite_creation_profil = charger_limite("creation_profil_par_ip")
     # Story 5.1 : configuration des garde-fous validée ICI, avant d'accepter la moindre requête (fichier invalide : pas de démarrage).

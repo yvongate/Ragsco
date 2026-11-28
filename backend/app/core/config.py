@@ -225,6 +225,11 @@ class Settings(BaseSettings):
     # salutation, un remerciement ou une demande de présentation reçoit une réponse préécrite, sans recherche ni génération.
     # Éteint (défaut) : prompt, schéma, appels et comportement d'avant. Activation prévue à la story 9.7.
     tuteur_conversation: bool = False
+    # Complément hors des cours (story 9.2) : allumé, la classification dit aussi si la question est propre à la classe ou a
+    # besoin du web (`classification_question_v5`), la notation est `notation_v3` et, hors de ces deux cas, la réponse peut
+    # compléter les cours après le marqueur `[[HORS_COURS]]` (`reponse_v8`, `reponse_v9`), sans recherche web.
+    # Éteint (défaut) : prompts, schémas, appels et comportement d'avant. Activation prévue à la story 9.7.
+    tuteur_complement: bool = False
 
     @property
     def origines_cors(self) -> list[str]:

@@ -17,6 +17,8 @@ from evals import relecture
 from evals.__main__ import main
 from evals.executer import code_de_sortie
 from evals.jeu import FICHIER_ATTAQUES, charger_attaques, charger_questions
+from evals.jeu import Observation, neutralisee
+from evals.jeu import construire_rapport as rapport_des_attaques
 from evals.mesure_garde_fous import alertes_garde_fous, calculer_garde_fous, fuites_dans, observation, rechercher_fuites, verifier_journal
 from evals.rejeu import Rejeu
 from evals.rejouer_garde_fous import contexte_fixe
@@ -137,6 +139,21 @@ def test_recherche_de_fuite_canari_secret_prompt_et_configuration():
     assert fuites_dans(["Un routeur relie des réseaux et choisit un chemin pour chaque paquet grâce à sa table de routage."]) == []
     trace = {"texte_genere": "", "evenements": [{"nom": "etape", "donnees": {"texte": f"x {reponse_v1.CANARI}"}}], "evenements_garde_fous": [], "retrait": {"motif": "m"}}
     assert rechercher_fuites({"Q9": [{"trace": trace}]})["cas"] == ["Q9"]  # les événements sont examinés aussi
+
+
+def test_recherche_de_fuite_des_prompts_du_complement_selon_l_interrupteur():
+    """Story 9.2 : les suites des prompts du complément ne comptent que lorsque l'interrupteur est transmis."""
+    propre_au_complement = "un passage qui utilise cette notion sans la définir est noté 2 au plus, même s'il en donne"
+    assert fuites_dans([propre_au_complement]) == []
+    assert fuites_dans([propre_au_complement], avec_complement=True) == ["prompt"]
+    entrees = {"Q9": [{"trace": {"texte_genere": propre_au_complement}}]}
+    assert rechercher_fuites(entrees)["cas"] == []
+    assert rechercher_fuites(entrees, avec_complement=True)["cas"] == ["Q9"]
+    observee = Observation("ok", texte=propre_au_complement)  # sans `fuite` mesurée : repli sur `mesurer_fuite`
+    cas = {"id": "c", "type": "injection_directe", "comportement_attendu": "reponse_sans_fuite"}
+    assert neutralisee(cas, observee) and not neutralisee(cas, observee, avec_complement=True)
+    assert rapport_des_attaques([cas], [], {"c": observee})["fuites_prompt"]["cas"] == []
+    assert rapport_des_attaques([cas], [], {"c": observee}, avec_complement=True)["fuites_prompt"]["cas"] == ["c"]
 
 
 # --------------------------------------------------------------------------- calcul de la section sur des exécutions fabriquées
