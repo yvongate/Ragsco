@@ -22,6 +22,9 @@ const signalerConnexionExpiree = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
   signalerConnexionExpiree: (...a: unknown[]) => signalerConnexionExpiree(...a),
   changerDeCompte: vi.fn(),
+  // Le champ de saisie lit le profil en cache (longueur maximale d'un message, story 9.4).
+  abonnerProfil: () => () => {},
+  lireProfilEnCache: () => null,
 }));
 
 import { BandeauReveil } from "@/components/bandeau-reveil";

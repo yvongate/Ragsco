@@ -46,7 +46,8 @@ afterEach(cleanup);
 async function ouvrir(d: unknown = garde()) {
   lireGardeFous.mockResolvedValue(d);
   render(<PageStatistiques />);
-  return await screen.findByRole("region", { name: TITRE });
+  // Le premier affichage dépasse la seconde par défaut sur une machine lente.
+  return await screen.findByRole("region", { name: TITRE }, { timeout: 4000 });
 }
 
 describe("bloc Déclenchements de garde-fous : tuiles", () => {
