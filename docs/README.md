@@ -50,7 +50,7 @@ Référence du backend et du frontend, déplacée du README (texte des stories d
 | [technique/outils-exploitation.md](technique/outils-exploitation.md) | versionné | Commandes `python -m app.exploitation` : diagnostic, vérification externe, sauvegarde, restauration, décisions d'exploitation. |
 | [technique/frontend.md](technique/frontend.md) | versionné | Commandes npm, sécurité, connexion, coquille, documents et suivi d'indexation. |
 | [technique/evaluation.md](technique/evaluation.md) | versionné | Jeu d'évaluation, métriques, juge, attaques, référence, latence, charge, dossier d'ouverture, pannes. |
-| [technique/carte-ragsco.svg](technique/carte-ragsco.svg) | versionné | Carte de l'architecture IA, affichée en tête du README : ingestion, recherche, décision, génération, contrôles, évaluation. |
+| [technique/carte-ragsco.svg](technique/carte-ragsco.svg) | versionné | Source de la carte de l’architecture IA (image `carte-ragsco.png` à la racine, affichée en tête du README, à régénérer après toute modification) : ingestion, recherche, décision, génération, contrôles, évaluation. |
 
 ## Documentation de l'API (`backend/docs/api/`)
 

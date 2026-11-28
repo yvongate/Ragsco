@@ -41,10 +41,10 @@
 <text x="434" y="162" class="d">compte étudiant ; l&#x27;admin ne pose pas de question</text>
 <rect x="422" y="175" width="356" height="40" rx="6" fill="#e0569f" fill-opacity="0.08" stroke="#e0569f" stroke-opacity="0.35"/>
 <text x="434" y="192" class="t">Limites de débit</text>
-<text x="434" y="208" class="d">requêtes par IP et par minute, hachées avec sel</text>
+<text x="434" y="208" class="d">par minute et par compte ; par IP, hachée avec sel</text>
 <rect x="422" y="221" width="356" height="40" rx="6" fill="#e0569f" fill-opacity="0.08" stroke="#e0569f" stroke-opacity="0.35"/>
 <text x="434" y="238" class="t">Classification</text>
-<text x="434" y="254" class="d">petit modèle : ok ou injection</text>
+<text x="434" y="254" class="d">ok · injection · inacceptable · perso · hors cadre</text>
 <rect x="422" y="267" width="356" height="40" rx="6" fill="#e0569f" fill-opacity="0.08" stroke="#e0569f" stroke-opacity="0.35"/>
 <text x="434" y="284" class="t">Réécriture</text>
 <text x="434" y="300" class="d">question + messages récents + résumé de session</text>
@@ -55,7 +55,7 @@
 <text x="854" y="162" class="d">jetons envoyés au navigateur (SSE)</text>
 <rect x="842" y="175" width="316" height="40" rx="6" fill="#9b6cf0" fill-opacity="0.08" stroke="#9b6cf0" stroke-opacity="0.35"/>
 <text x="854" y="192" class="t">Prompts versionnés</text>
-<text x="854" y="208" class="d">reponse_v5 cours seuls · reponse_v4 + web</text>
+<text x="854" y="208" class="d">cours : v5 · avec web : v4 · avec images : v6, v7</text>
 <rect x="842" y="221" width="316" height="40" rx="6" fill="#9b6cf0" fill-opacity="0.08" stroke="#9b6cf0" stroke-opacity="0.35"/>
 <text x="854" y="238" class="t">Citations [n]</text>
 <text x="854" y="254" class="d">chaque affirmation renvoie à un passage</text>
@@ -72,7 +72,7 @@
 <text x="1234" y="208" class="d">au moins une source du cours citée</text>
 <rect x="1222" y="221" width="336" height="40" rx="6" fill="#f08a3c" fill-opacity="0.08" stroke="#f08a3c" stroke-opacity="0.35"/>
 <text x="1234" y="238" class="t">3 · Fondement</text>
-<text x="1234" y="254" class="d">petit modèle relit la réponse, échec fermé</text>
+<text x="1234" y="254" class="d">relecture, second avis, une reprise ; échec fermé</text>
 <rect x="1222" y="267" width="336" height="40" rx="6" fill="#f08a3c" fill-opacity="0.08" stroke="#f08a3c" stroke-opacity="0.35"/>
 <text x="1234" y="284" class="t">Issue</text>
 <text x="1234" y="300" class="d">réponse affichée ou « Réponse retirée »</text>
@@ -92,14 +92,16 @@
 <text x="54" y="614" class="d">relance la vision et la classification</text>
 <rect x="410" y="390" width="380" height="270" rx="10" fill="#4c93f5" fill-opacity="0.07" stroke="#4c93f5" stroke-width="1.6"/>
 <text x="426" y="416" class="eti" fill="#4c93f5">ENTONNOIR DE RECHERCHE</text>
-<path d="M430.0 425 H770.0 L746.0 471 H454.0 Z" fill="#4c93f5" fill-opacity="0.10" stroke="#4c93f5" stroke-opacity="0.6"/>
-<text x="600" y="453" class="t" text-anchor="middle">Vecteurs + plein texte français</text>
-<path d="M454.0 475 H746.0 L722.0 521 H478.0 Z" fill="#4c93f5" fill-opacity="0.16" stroke="#4c93f5" stroke-opacity="0.6"/>
-<text x="600" y="503" class="t" text-anchor="middle">Fusion RRF · 20 passages</text>
-<path d="M478.0 525 H722.0 L698.0 571 H502.0 Z" fill="#4c93f5" fill-opacity="0.22" stroke="#4c93f5" stroke-opacity="0.6"/>
-<text x="600" y="553" class="t" text-anchor="middle">Notation de 0 à 3</text>
-<path d="M502.0 575 H698.0 L674.0 621 H526.0 Z" fill="#4c93f5" fill-opacity="0.28" stroke="#4c93f5" stroke-opacity="0.6"/>
-<text x="600" y="603" class="t" text-anchor="middle">5 retenus, note &gt; 0</text>
+<path d="M430 425 H770 L750 461 H450 Z" fill="#4c93f5" fill-opacity="0.10" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="448" class="t" text-anchor="middle">Vecteurs + plein texte français</text>
+<path d="M450 464 H750 L730 500 H470 Z" fill="#4c93f5" fill-opacity="0.15" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="487" class="t" text-anchor="middle">Fusion RRF · 20 passages</text>
+<path d="M470 503 H730 L710 539 H490 Z" fill="#4c93f5" fill-opacity="0.20" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="526" class="t" text-anchor="middle">Reranker · 10 gardés</text>
+<path d="M490 542 H710 L690 578 H510 Z" fill="#4c93f5" fill-opacity="0.25" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="565" class="t" text-anchor="middle">Notation de 0 à 3</text>
+<path d="M510 581 H690 L670 617 H530 Z" fill="#4c93f5" fill-opacity="0.30" stroke="#4c93f5" stroke-opacity="0.6"/>
+<text x="600" y="604" class="t" text-anchor="middle">5 retenus (MMR)</text>
 <text x="600" y="640" class="leg" fill="#aab4c3" text-anchor="middle">pgvector cosinus (HNSW) + websearch_to_tsquery</text>
 <rect x="830" y="390" width="340" height="270" rx="10" fill="#2bb3a0" fill-opacity="0.07" stroke="#2bb3a0" stroke-width="1.6"/>
 <text x="846" y="416" class="eti" fill="#2bb3a0">DÉCISION ET WEB</text>
@@ -111,18 +113,18 @@
 <text x="1109" y="451" class="t" text-anchor="middle">web</text>
 <rect x="842" y="488" width="316" height="44" rx="6" fill="#2bb3a0" fill-opacity="0.08" stroke="#2bb3a0" stroke-opacity="0.35"/>
 <text x="854" y="505" class="t">Règle « cours »</text>
-<text x="854" y="521" class="d">une note 3, ou au moins deux notes ≥ 2</text>
+<text x="854" y="521" class="d">au moins un passage noté 3</text>
 <rect x="842" y="538" width="316" height="44" rx="6" fill="#2bb3a0" fill-opacity="0.08" stroke="#2bb3a0" stroke-opacity="0.35"/>
-<text x="854" y="555" class="t">Mixte ou web</text>
+<text x="854" y="555" class="t">Mixte (notes 1-2) ou web (0)</text>
 <text x="854" y="571" class="d">recherche Tavily, extraits ≤ 400 caractères</text>
 <rect x="842" y="588" width="316" height="44" rx="6" fill="#2bb3a0" fill-opacity="0.08" stroke="#2bb3a0" stroke-opacity="0.35"/>
 <text x="854" y="605" class="t">Transparence</text>
-<text x="854" y="621" class="d">« D&#x27;après le web » quand le cours manque</text>
+<text x="854" y="621" class="d">le web est annoncé comme venant du web</text>
 <rect x="1210" y="390" width="360" height="270" rx="10" fill="#38b7d8" fill-opacity="0.07" stroke="#38b7d8" stroke-width="1.6"/>
 <text x="1226" y="416" class="eti" fill="#38b7d8">ÉVALUATION</text>
 <rect x="1222" y="425" width="336" height="46" rx="6" fill="#38b7d8" fill-opacity="0.08" stroke="#38b7d8" stroke-opacity="0.35"/>
-<text x="1234" y="442" class="t">60 questions de référence</text>
-<text x="1234" y="458" class="d">cours, mixtes, visuelles, hors cours</text>
+<text x="1234" y="442" class="t">90 questions de référence</text>
+<text x="1234" y="458" class="d">définitions, listes, QCM, hors cours, pièges</text>
 <rect x="1222" y="477" width="336" height="46" rx="6" fill="#38b7d8" fill-opacity="0.08" stroke="#38b7d8" stroke-opacity="0.35"/>
 <text x="1234" y="494" class="t">Mesures</text>
 <text x="1234" y="510" class="d">récupération, décision, fidélité, garde-fous</text>
@@ -156,7 +158,7 @@
 <text x="571" y="796" class="n" text-anchor="middle" fill="#55b56a">2</text>
 <text x="591" y="797" class="t">Vision</text>
 <text x="565" y="828" class="d">description générée de chaque page</text>
-<text x="565" y="848" class="d">gpt-4.1-mini</text>
+<text x="565" y="848" class="d">GPT-6 Luna</text>
 <rect x="796" y="770" width="230" height="98" rx="8" fill="#55b56a" fill-opacity="0.09" stroke="#55b56a" stroke-opacity="0.4"/>
 <circle cx="816" cy="792" r="11" fill="none" stroke="#55b56a"/>
 <text x="816" y="796" class="n" text-anchor="middle" fill="#55b56a">3</text>
@@ -218,13 +220,13 @@
 <rect x="30" y="1040" width="1540" height="86" rx="10" fill="#8b95a5" fill-opacity="0.08" stroke="#8b95a5" stroke-opacity="0.6"/>
 <text x="46" y="1066" class="eti" fill="#c3cad6">MODÈLES DERRIÈRE DES PORTS (LLMClient · Embedder) ET EXPLOITATION</text>
 <text x="46" y="1092" class="t">GPT-6 Luna</text>
-<text x="46" y="1110" class="d">réponses et petit modèle</text>
-<text x="300" y="1092" class="t">gpt-4.1-mini</text>
-<text x="300" y="1110" class="d">vision à l&#x27;import</text>
+<text x="46" y="1110" class="d">réponses, petit modèle, vision</text>
+<text x="300" y="1092" class="t">rerank-2.5-lite</text>
+<text x="300" y="1110" class="d">reranker (MongoDB / Voyage)</text>
 <text x="554" y="1092" class="t">text-embedding-3-small</text>
 <text x="554" y="1110" class="d">embeddings, 1 536 dim.</text>
-<text x="808" y="1092" class="t">OpenRouter en dev</text>
-<text x="808" y="1110" class="d">OpenAI direct en production</text>
+<text x="808" y="1092" class="t">OpenRouter</text>
+<text x="808" y="1110" class="d">crédit épuisé : message clair</text>
 <text x="1062" y="1092" class="t">Vercel · Render</text>
 <text x="1062" y="1110" class="d">front Next.js · API FastAPI</text>
 <text x="1316" y="1092" class="t">Journaux JSON</text>

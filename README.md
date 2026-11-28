@@ -13,7 +13,7 @@ Le modèle de langage ne répond jamais « de mémoire » : il reçoit les passa
 doit ne s'appuyer que sur eux, cite chaque affirmation par un numéro `[n]` renvoyant à un passage réellement
 récupéré, et sa réponse est contrôlée avant d'être conservée.
 
-[![Carte de Ragsco : ingestion, stockage, recherche, décision, génération, contrôles de sortie, évaluation et tests d'attaque](docs/technique/carte-ragsco.svg)](docs/technique/carte-ragsco.svg)
+[![Carte de Ragsco : ingestion, stockage, recherche, décision, génération, contrôles de sortie, évaluation et tests d'attaque](carte-ragsco.png)](carte-ragsco.png)
 
 La carte ci-dessus montre l'ensemble du système ; le schéma ci-dessous détaille le trajet d'un document et d'une
 question.
@@ -169,7 +169,7 @@ Le détail des modules, déplacé de ce fichier sans changement de fond, est dan
 - `docs/technique/outils-exploitation.md` : commandes de diagnostic, de vérification externe, de sauvegarde et de restauration ;
 - `docs/technique/frontend.md` : commandes npm, sécurité, connexion, coquille, documents ;
 - `docs/technique/evaluation.md` : jeu d'évaluation, métriques, juge, attaques, référence, charge, dossier d'ouverture, pannes ;
-- `docs/technique/carte-ragsco.svg` : carte de l'architecture IA (ingestion, recherche, décision, génération, contrôles, évaluation).
+- `carte-ragsco.png` : carte de l’architecture IA (ingestion, recherche, décision, génération, contrôles, évaluation) ; source modifiable : `docs/technique/carte-ragsco.svg`.
 
 ## Tests
 
