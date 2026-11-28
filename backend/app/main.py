@@ -258,6 +258,7 @@ def creer_application(
             settings.llm_description_max_caracteres,
             modele_principal=settings.modele_principal,
             delai_inactivite_flux=settings.llm_delai_inactivite_flux_secondes,
+            delai_outils=settings.agent_delai_max_secondes,
         )
         llm_client.temperature_petit = settings.llm_temperature_petit
     web_cree = None

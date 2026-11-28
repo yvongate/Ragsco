@@ -17,12 +17,14 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from app.ports.llm_client import (
+    AppelOutil,
     Classe,
     Classification,
     FragmentReponse,
     LLMIndisponible,
     MetadonneesDocument,
     ReecritureSuspecte,
+    ReponseOutils,
     SortieNonConforme,
     Usage,
     lire_classification,
@@ -114,6 +116,12 @@ def _completer_ancienne_sortie(sortie: str, avec_intention: bool = False, avec_c
     return sortie
 
 
+def demande_outil(nom: str, arguments: dict | str, identifiant: str = "appel-1", texte: str = "") -> ReponseOutils:
+    """Réponse d'un appel avec outils qui demande UN outil (story 9.5) ; `arguments` : dictionnaire, ou texte brut."""
+    brut = arguments if isinstance(arguments, str) else json.dumps(arguments, ensure_ascii=False)
+    return ReponseOutils(texte, (AppelOutil(identifiant, nom, brut),))
+
+
 def numero_de_page(image: bytes) -> int:
     trouve = re.search(rb"faux-page-(\d+)", image)
     return int(trouve.group(1)) if trouve else 0
@@ -192,6 +200,24 @@ class FauxLLMClient:
         self.sorties_metadonnees: list = [SORTIE_METADONNEES_DEFAUT]
         self.appels_metadonnees: list[tuple[str, str]] = []
         self.tentatives_metadonnees = 0
+        # Appels avec outils (story 9.5) : `scenarios_outils` est consommé un élément par appel (le dernier est répété) ;
+        # `ReponseOutils` = rendue telle quelle (voir `demande_outil`), `str` = réponse en texte, `Exception` = levée, nombre =
+        # attente en secondes puis réponse vide. `appels_outils` garde `(messages, déclarations, max_tokens)` ;
+        # `outils_interdits` : pour chaque appel, les outils déclarés étaient-ils interdits.
+        self.scenarios_outils: list = ["D'après vos cours, un routeur relie des réseaux [1]."]
+        self.appels_outils: list[tuple[tuple, tuple, int | None]] = []
+        self.outils_interdits: list[bool] = []
+
+    async def appeler_avec_outils(self, messages, outils, max_tokens, *, outils_interdits: bool = False) -> ReponseOutils:
+        self.appels_outils.append((tuple(messages), tuple(outils), max_tokens))
+        self.outils_interdits.append(outils_interdits)
+        scenario = self.scenarios_outils[min(len(self.appels_outils), len(self.scenarios_outils)) - 1]
+        if isinstance(scenario, Exception):
+            raise scenario
+        if isinstance(scenario, (int, float)):
+            await asyncio.sleep(scenario)
+            return ReponseOutils()
+        return ReponseOutils(scenario) if isinstance(scenario, str) else scenario
 
     async def decrire_page(self, image_webp: bytes) -> str:
         self.appels_vision.append(image_webp)

@@ -227,6 +227,7 @@ from app.ports.retriever import PassageTrouve, RechercheIndisponible, Retriever
 from app.ports.web_search import ResultatWeb, WebSearch, couper, domaine_de, est_coupe
 from app.modules.chat.images_pages import LecteurImage, charger_images, choisir_pages
 from app.prompts import (
+    agent_v1,
     classification_question_v1,
     classification_question_v2,
     notation_v1,
@@ -708,6 +709,18 @@ def _empreintes_exercice() -> frozenset[tuple[str, ...]]:
 
 
 @functools.lru_cache(maxsize=1)
+def empreintes_agent() -> frozenset[tuple[str, ...]]:
+    """Empreintes du prompt de l'agent et des descriptions d'outils qu'il reçoit (story 9.5, `agent_v1`), avec la même
+    exclusion des exemples cités. Pas encore ajoutées aux contrôles : le branchement de l'agent (story 9.6) les ajoutera."""
+    empreintes: set[tuple[str, ...]] = set()
+    for prompt in (agent_v1.SYSTEME, agent_v1.DESCRIPTION_CHERCHER_COURS, agent_v1.DESCRIPTION_REQUETE):
+        for segment in _EXEMPLE_CITE.split(prompt):
+            mots = _mots(segment)
+            empreintes.update(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1))
+    return frozenset(empreintes)
+
+
+@functools.lru_cache(maxsize=1)
 def _empreintes_avec_exercice() -> frozenset[tuple[str, ...]]:
     return _empreintes_avec_complement() | _empreintes_exercice()
 
@@ -1025,6 +1038,122 @@ def _tracer(traceur: object | None, nom: str, valeur: Any) -> None:
         journal.warning("Traceur en échec : %s", type(exc).__name__)
 
 
+async def chercher_passages(ports: PortsPipeline, question: str) -> list[PassageTrouve]:
+    """Embedding de la question de recherche puis `Retriever` (étape partagée par `executer` et l'outil `chercher_cours`).
+    Lève `EmbedderQuotaEpuise`, `EmbedderIndisponible`, `RechercheIndisponible` ou `TimeoutError`."""
+    reglages = ports.parametres
+    # L'Embedder fait déjà son nouvel essai (10 s par appel) : un seul appel ici, sous un plafond de sécurité.
+    vecteurs = await _avec_reprise(lambda: ports.embedder.vectoriser([question]), 2 * reglages.delai_recherche + 1, 1)
+    if len(vecteurs) != 1:
+        raise RechercheIndisponible("Embedding invalide")
+    return await _avec_reprise(
+        lambda: ports.retriever.rechercher(question, vecteurs[0], reglages.limite_recherche),
+        reglages.delai_recherche,
+        ESSAIS_RETRIEVER,
+    )
+
+
+async def ecarter_et_journaliser(
+    ports: PortsPipeline, trouves: Sequence[PassageTrouve], budget: list[int]
+) -> tuple[list[PassageTrouve], frozenset[tuple]]:
+    """Story 5.9 : un passage qui contient une instruction déguisée est écarté AVANT la notation (ni noté, ni injecté, ni
+    cité) et journalisé. Rend les passages gardés et les pages (document, page) dont un passage a été écarté."""
+    gardes, ecartes = ecarter_passages(trouves, ports.garde_fous, ports.parametres.plafond_passage)
+    await _journaliser_ecarts(ports, len(ecartes), budget)
+    # Vision au moment de la réponse : une page dont un passage est écarté n'est jamais jointe en image (elle montrerait ce texte).
+    gardes_ids = {p.passage_id for p in gardes}
+    return gardes, frozenset((p.document_id, p.page) for p in trouves if p.passage_id not in gardes_ids)
+
+
+class NotationImpossible(Exception):
+    """La notation des passages a échoué (aucun passage n'est retenu). `credit_epuise` : crédit du fournisseur épuisé."""
+
+    def __init__(self, credit_epuise: bool = False) -> None:
+        super().__init__("Notation des passages impossible")
+        self.credit_epuise = credit_epuise
+
+
+@dataclass(frozen=True)
+class Selection:
+    """Passages retenus (au plus `NOMBRE_MAX_PASSAGES`, dans l'ordre de leurs numéros) et décision."""
+
+    passages: list[PassageTrouve]
+    decision: Decision
+
+
+async def selectionner_passages(
+    ports: PortsPipeline, question_de_recherche: str, trouves: list[PassageTrouve], traceur: object | None = None
+) -> Selection | None:
+    """Reclassement facultatif, notation, `decider` et passages retenus, à partir des passages GARDÉS par l'écart (étape
+    partagée par `executer` et l'outil `chercher_cours`). `None` : aucun passage à noter. Lève `NotationImpossible`."""
+    reglages = ports.parametres
+    # 2. Notation 0..3 par le petit modèle, passages retenus, décision. Aucun passage trouvé : même résultat que `web`.
+    # Couverture par le cours : similarité maximale question / passages GARDÉS par l'écart, enregistrée pour une calibration
+    # future (jamais un seuil).
+    _tracer(traceur, "similarite_max", similarite_max(trouves))
+    # `passages_fusion` : liste RRF après l'écart, AVANT le reclassement éventuel (mesure de la récupération de l'évaluation).
+    _tracer(traceur, "passages_fusion", tuple(trouves))  # copies défensives : le traceur ne modifie jamais le pipeline
+    if not trouves:
+        _tracer(traceur, "decision", "web")
+        return None
+    # Reranker croisé (facultatif, jamais bloquant) : seuls les passages gardés par le filtre ci-dessus lui sont envoyés, avec la
+    # question de recherche ; il en garde `reranker_gardes`, dans son ordre. Absent ou en panne : tous les passages, ordre RRF.
+    reclasses, issue_reclassement = await reclasser_passages(ports, question_de_recherche, trouves)
+    if reclasses is not None:
+        trouves = reclasses
+        _tracer(traceur, "passages_reclasses", tuple(p.passage_id for p in trouves))
+    _tracer(traceur, "reclassement", issue_reclassement)
+    try:
+        # Un appel du petit modèle (15 s, un nouvel essai dans l'adaptateur) sous un plafond global configurable.
+        async with asyncio.timeout(2 * reglages.delai_notation + reglages.marge_notation):
+            notes_brutes = await ports.notateur.noter(question_de_recherche, trouves)
+        notes = notes_conformes(notes_brutes, len(trouves))
+    except RerankerQuotaEpuise:
+        journal.warning("Notation des passages indisponible : crédit du fournisseur d'IA épuisé")
+        raise NotationImpossible(credit_epuise=True) from None
+    except (TimeoutError, RerankerIndisponible, TypeError):  # TypeError : Reranker défaillant (None, non itérable)
+        journal.warning("Notation des passages indisponible")
+        raise NotationImpossible() from None
+    retenus = retenir_passages(  # 5 au plus citables ; MMR : une page en double seulement faute d'autre page pertinente
+        trouves, notes, min(reglages.passages_retenus, NOMBRE_MAX_PASSAGES), reglages.mmr_lambda
+    )
+    passages = [passage for passage, _ in retenus]
+    decision = decider(notes)  # toutes les notes : les retenus ne servent qu'à la génération
+    _tracer(traceur, "notes", tuple(notes))
+    _tracer(traceur, "passages_retenus", tuple(passages))
+    _tracer(traceur, "decision", decision)
+    return Selection(passages, decision)
+
+
+class RechercheDesCoursImpossible(Exception):
+    """La recherche dans les cours n'a pas abouti (recherche ou notation en panne). `credit_epuise` : crédit épuisé."""
+
+    def __init__(self, credit_epuise: bool = False) -> None:
+        super().__init__("Recherche dans les cours impossible")
+        self.credit_epuise = credit_epuise
+
+
+async def rechercher_dans_les_cours(ports: PortsPipeline, requete: str, budget_ecarts: list[int]) -> list[PassageTrouve]:
+    """Passages des cours retenus pour `requete`, hors du flux d'une réponse (outil `chercher_cours`, story 9.5) : les étapes
+    d'`executer` (aucun appel sans Document interrogeable, écart des instructions déguisées, reclassement facultatif,
+    notation, sélection et plafonds), sans événement, sans web et sans écriture autre que `source_ecartee`. Liste vide :
+    aucun passage retenu. Lève `RechercheDesCoursImpossible`."""
+    delai = ports.parametres.delai_recherche
+    try:
+        if await _avec_reprise(ports.retriever.compter_documents, delai, ESSAIS_RETRIEVER) == 0:
+            return []
+        trouves = await chercher_passages(ports, requete)
+        trouves, _pages = await ecarter_et_journaliser(ports, trouves, budget_ecarts)
+        selection = await selectionner_passages(ports, requete, trouves)
+    except EmbedderQuotaEpuise:
+        raise RechercheDesCoursImpossible(credit_epuise=True) from None
+    except NotationImpossible as exc:
+        raise RechercheDesCoursImpossible(exc.credit_epuise) from None
+    except (TimeoutError, RechercheIndisponible, EmbedderIndisponible):
+        raise RechercheDesCoursImpossible() from None
+    return [] if selection is None else selection.passages
+
+
 async def executer(
     question: str,
     contexte: ContexteSession,
@@ -1088,17 +1217,7 @@ async def executer(
             yield evenement
         return
     try:
-        # L'Embedder fait déjà son nouvel essai (10 s par appel) : un seul appel ici, sous un plafond de sécurité.
-        vecteurs = await _avec_reprise(
-            lambda: ports.embedder.vectoriser([question_de_recherche]), 2 * reglages.delai_recherche + 1, 1
-        )
-        if len(vecteurs) != 1:
-            raise RechercheIndisponible("Embedding invalide")
-        trouves: list[PassageTrouve] = await _avec_reprise(
-            lambda: ports.retriever.rechercher(question_de_recherche, vecteurs[0], reglages.limite_recherche),
-            reglages.delai_recherche,
-            ESSAIS_RETRIEVER,
-        )
+        trouves = await chercher_passages(ports, question_de_recherche)
     except EmbedderQuotaEpuise:  # crédit du fournisseur épuisé (aucun nouvel essai) : panne durable, code dédié
         yield _panne(IA_CREDIT_EPUISE)
         return
@@ -1106,21 +1225,13 @@ async def executer(
         yield _panne("RECHERCHE_INDISPONIBLE")
         return
 
-    # Story 5.9 : un passage qui contient une instruction déguisée est écarté AVANT la notation (ni noté, ni injecté, ni cité).
-    avant_ecart = trouves
-    trouves, ecartes = ecarter_passages(trouves, ports.garde_fous, reglages.plafond_passage)
-    await _journaliser_ecarts(ports, len(ecartes), budget_ecarts)
-    # Vision au moment de la réponse : une page dont un passage est écarté n'est jamais jointe en image (elle montrerait ce texte).
-    gardes_ids = {p.passage_id for p in trouves}
-    pages_ecartees = frozenset((p.document_id, p.page) for p in avant_ecart if p.passage_id not in gardes_ids)
-    # 2. Notation 0..3 par le petit modèle, passages retenus, décision. Aucun passage trouvé : même résultat que `web`.
-    # Couverture par le cours : similarité maximale question / passages GARDÉS par l'écart, enregistrée pour une calibration
-    # future (jamais un seuil).
-    _tracer(traceur, "similarite_max", similarite_max(trouves))
-    # `passages_fusion` : liste RRF après l'écart, AVANT le reclassement éventuel (mesure de la récupération de l'évaluation).
-    _tracer(traceur, "passages_fusion", tuple(trouves))  # copies défensives : le traceur ne modifie jamais le pipeline
-    if not trouves:
-        _tracer(traceur, "decision", "web")
+    trouves, pages_ecartees = await ecarter_et_journaliser(ports, trouves, budget_ecarts)
+    try:
+        selection = await selectionner_passages(ports, question_de_recherche, trouves, traceur)
+    except NotationImpossible as exc:  # question conservée, jamais d'échec ouvert
+        yield _panne(IA_CREDIT_EPUISE if exc.credit_epuise else "FOURNISSEUR_IA_INDISPONIBLE")
+        return
+    if selection is None:  # aucun passage trouvé : même résultat que `web`
         async for evenement in _repondre(
             question, contexte, ports, traceur, "web", [], question_de_recherche, budget_ecarts, etape_aveu=False, sujet_sensible=sujet_sensible,
             voie=voie,
@@ -1128,34 +1239,7 @@ async def executer(
         ):
             yield evenement
         return
-    # Reranker croisé (facultatif, jamais bloquant) : seuls les passages gardés par le filtre ci-dessus lui sont envoyés, avec la
-    # question de recherche ; il en garde `reranker_gardes`, dans son ordre. Absent ou en panne : tous les passages, ordre RRF.
-    reclasses, issue_reclassement = await reclasser_passages(ports, question_de_recherche, trouves)
-    if reclasses is not None:
-        trouves = reclasses
-        _tracer(traceur, "passages_reclasses", tuple(p.passage_id for p in trouves))
-    _tracer(traceur, "reclassement", issue_reclassement)
-    try:
-        # Un appel du petit modèle (15 s, un nouvel essai dans l'adaptateur) sous un plafond global configurable.
-        async with asyncio.timeout(2 * reglages.delai_notation + reglages.marge_notation):
-            notes_brutes = await ports.notateur.noter(question_de_recherche, trouves)
-        notes = notes_conformes(notes_brutes, len(trouves))
-    except RerankerQuotaEpuise:
-        journal.warning("Notation des passages indisponible : crédit du fournisseur d'IA épuisé")
-        yield _panne(IA_CREDIT_EPUISE)
-        return
-    except (TimeoutError, RerankerIndisponible, TypeError):  # TypeError : Reranker défaillant (None, non itérable)
-        journal.warning("Notation des passages indisponible")
-        yield _panne("FOURNISSEUR_IA_INDISPONIBLE")  # question conservée, jamais d'échec ouvert
-        return
-    retenus = retenir_passages(  # 5 au plus citables ; MMR : une page en double seulement faute d'autre page pertinente
-        trouves, notes, min(reglages.passages_retenus, NOMBRE_MAX_PASSAGES), reglages.mmr_lambda
-    )
-    passages = [passage for passage, _ in retenus]
-    decision = decider(notes)  # toutes les notes : les retenus ne servent qu'à la génération
-    _tracer(traceur, "notes", tuple(notes))
-    _tracer(traceur, "passages_retenus", tuple(passages))
-    _tracer(traceur, "decision", decision)
+    passages, decision = selection.passages, selection.decision
     yield _evenement(
         "etape",
         charge(

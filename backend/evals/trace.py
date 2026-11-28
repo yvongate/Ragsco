@@ -177,6 +177,8 @@ class TraceEtapes:
                 if "voie" in v
                 else {}
             ),
+            # Étapes de l'agent (story 9.5) : présent seulement quand il a tourné (traces d'avant inchangées).
+            **({"agent_etapes": _json(v["agent_etapes"])} if "agent_etapes" in v else {}),
             # Présent seulement quand la Réponse a été régénérée après un refus : `reussie`, `echec_controle` ou `panne`.
             **({"regeneration": v["regeneration"]} if v.get("regeneration") else {}),
             "retrait": None if v.get("motif_retrait") is None else {"motif": v["motif_retrait"]},

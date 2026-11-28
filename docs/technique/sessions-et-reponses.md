@@ -181,6 +181,44 @@ Réponse refusée est écrite `retiree` vide puis ce même code est émis) ; éc
   contrôle de recopie porte aussi sur la solution (un exercice tiré d'un cours indexé peut être retiré s'il est recopié) ; quand la Session a
   un contexte, un modèle de classement qui recopierait l'énoncé dans `question_autonome` (500 caractères au plus) donnerait un `503`.
 
+## Socle de l'agent (story 9.5)
+
+- `app/modules/chat/agent.py` : boucle en Python, sans framework. **Pas encore branchée** à la conversation, au contrat HTTP ni à
+  l'interface (story 9.6) : `TUTEUR_AGENT` (éteint par défaut) allumé ne change rien pour l'instant ; éteint, la boucle ne fournit aucun
+  outil au modèle. Aucune migration, aucun schéma ni empreinte d'évaluation changés.
+- Port `LLMClient.appeler_avec_outils(messages, outils, max_tokens)` : appel **non diffusé** du modèle principal (`/chat/completions` avec
+  `tools`, absent quand aucun outil n'est déclaré ; `outils_interdits` ajoute `tool_choice: "none"`), un seul essai, consommation signalée, crédit épuisé et refus typés comme ailleurs.
+  Réponse lue strictement : un seul choix, `finish_reason` `stop` (sans demande d'outil) ou `tool_calls` (avec) ; `length` est une réponse
+  coupée, toute autre fin une panne, toute autre forme une sortie non conforme.
+- Liste fermée : `chercher_cours`, `expliquer`, `creer_quiz`, `corriger`, `aider_exercice` (seul le premier existe). Seuls les outils du
+  `RegistreOutils` de la demande sont déclarés et exécutables. Arguments : objet JSON à schéma strict (champs exacts, types, bornes,
+  aucune clé dupliquée) ; identité, droits et Session viennent du `ContexteDemande` construit par le serveur, jamais d'un argument. Tous
+  les appels d'un tour sont validés avant d'en exécuter un : sinon rien n'est exécuté (`non_conforme`).
+- `chercher_cours(requete)` (500 caractères au plus) : `pipeline.rechercher_dans_les_cours`, les étapes du pipeline (écart des
+  instructions déguisées, reclassement facultatif, notation, sélection et plafonds), lecture seule, aucun web. La boucle encadre tout
+  résultat en bloc de données non fiable et neutralisé (`chat.blocs`) ; un passage garde le même numéro sur toute la demande et
+  `ResultatAgent.passages[n - 1]` est le passage `[n]`.
+- Bornes : `AGENT_APPELS_MAX` appels au modèle principal par message (1 à 4), 4 outils exécutés au plus (un appel de trop reçoit un résultat
+  qui dit qu'il n'a pas été exécuté) ; au dernier appel permis, ou quand plus aucun outil n'est exécutable, aucun outil n'est utilisable
+  (rien n'est déclaré sans échange d'outils dans les messages ; sinon les outils restent déclarés avec `tool_choice: "none"`), et
+  sans texte la demande finit avec une phrase fixe (`plafond`). `AGENT_DELAI_MAX_SECONDES` (120) couvre appels et outils (`delai`, phrase
+  fixe). L'appel au modèle a ce même délai ; ceux de la recherche restent ceux du pipeline.
+- `ResultatAgent` : `issue` (`reponse`, `plafond`, `delai`, `panne` avec `credit_epuise`, `non_conforme`), `texte`, `passages`, `appels`.
+  Un texte accompagnant une demande d'outils est ignoré ; aucun texte n'est diffusé. Une annulation (arrêt demandé) se propage toujours.
+- Étapes : le rappel `etape` reçoit chaque appel du modèle et chaque outil (nom) ; le traceur reçoit `agent_etapes`, la liste cumulée.
+  Aucun texte de question, de passage, de réponse ni d'argument dans les journaux.
+- Prompt `agent_v1` (canari, contenu non fiable). **Au branchement (story 9.6)** : ajouter `pipeline.empreintes_agent()` aux contrôles de
+  sortie (canari et fragments, exemples entre guillemets exclus), appliquer ces contrôles au texte avant tout affichage, et tenir compte
+  de ce que plusieurs recherches peuvent servir plus de 5 passages (jusqu'à 20) alors que `sessions.service` n'enregistre que des Sources de
+  cours numérotées de 1 à 5 (`NOMBRE_MAX_SOURCES`).
+- Autres limites à traiter au branchement (story 9.6) : un long message et l'énoncé d'un exercice ne sont pas transmis à l'agent (la
+  demande est coupée à 2 000 caractères) ; l'agent ne rend ni les pages des passages écartés (nécessaires pour ne pas les joindre en
+  image) ni la décision `cours` / `mixte` ; la borne de jetons est la borne ordinaire (`GENERATION_MAX_TOKENS`), pas celle de l'exercice ;
+  les appels de l'agent partagent le pool HTTP de la génération en flux.
+- À vérifier sur le réel avec OpenRouter (story 9.7) : `tool_choice: "none"` avec un échange d'outils dans les messages ; `strict: true`
+  et les appels parallèles ; les valeurs de `finish_reason` (`stop` accompagné de demandes d'outils est refusé) ; `max_tokens` ; les
+  données de raisonnement à renvoyer d'un tour à l'autre (aucune ne l'est aujourd'hui).
+
 ## Notation des passages et décision cours / mixte / web (story 3.7, volet backend)
 
 - Migration `0012_decision_reponse.sql` (l'epic prévoyait `0011`, déjà prise) : `messages.decision` (`cours|mixte|web`) et

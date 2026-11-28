@@ -124,6 +124,45 @@ class ImagePage:
     webp: bytes = field(repr=False)  # jamais dans un `repr`, une trace ou un journal
 
 
+@dataclass(frozen=True)
+class DeclarationOutil:
+    """Outil déclaré au modèle (story 9.5) : `parametres` est le schéma JSON de ses arguments (objet fermé)."""
+
+    nom: str
+    description: str
+    parametres: dict = field(hash=False)
+
+
+@dataclass(frozen=True)
+class AppelOutil:
+    """Demande d'outil rendue par le modèle. `arguments` est le texte JSON BRUT, encore non fiable et non validé : l'appelant
+    le lit strictement. Jamais dans un `repr`, une trace ou un journal (le nom vient aussi du modèle)."""
+
+    id: str
+    nom: str = field(repr=False)
+    arguments: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class MessageAgent:
+    """Message d'une conversation avec outils : `systeme`, `utilisateur`, `assistant` (demandes d'outils dans `appels`) ou
+    `outil` (résultat de l'appel `id_appel`)."""
+
+    role: Literal["systeme", "utilisateur", "assistant", "outil"]
+    contenu: str = field(default="", repr=False)
+    appels: tuple[AppelOutil, ...] = ()
+    id_appel: str | None = None
+
+
+@dataclass(frozen=True)
+class ReponseOutils:
+    """Réponse entière d'un appel avec outils : un texte (peut être vide) et les demandes d'outils (peuvent être absentes)."""
+
+    texte: str = field(default="", repr=False)
+    appels: tuple[AppelOutil, ...] = ()
+    usage: Usage | None = None
+
+
 def lire_description(brut: str, longueur_max: int) -> str:
     """Valide `{"description": "<texte>"}` : un seul champ de type chaîne, tronquée à `longueur_max` caractères
     (une description trop longue est coupée, pas refusée).
@@ -308,6 +347,11 @@ def _constante_refusee(_nom: str):
     raise ValueError("NaN ou Infinity")
 
 
+def lire_objet_json(brut: str) -> dict:
+    """Objet JSON strict (ni clé dupliquée, ni NaN, ni Infinity) ; `SortieNonConforme` sinon."""
+    return _objet_json(brut)
+
+
 def _objet_json(brut: str) -> dict:
     try:
         contenu = json.loads(brut, object_pairs_hook=_sans_doublon, parse_constant=_constante_refusee)
@@ -401,4 +445,20 @@ class LLMClient(Protocol):
         délai, coupure en cours de flux, fin anormale : `finish_reason` autre que `stop`, `attente` = `Retry-After`),
         sans texte de question ni de réponse dans le message (`LLMReponseCoupee` quand `finish_reason` vaut `length`) ; clé absente : `LLMRefusDefinitif` sans appel.
         Les fragments déjà reçus sont livrés AVANT l'exception."""
+        ...
+
+    async def appeler_avec_outils(
+        self,
+        messages: Sequence[MessageAgent],
+        outils: Sequence[DeclarationOutil],
+        max_tokens: int | None,
+        *,
+        outils_interdits: bool = False,
+    ) -> ReponseOutils:
+        """UN appel non diffusé du modèle principal avec des outils (story 9.5, boucle de `chat.agent`) ; `outils` vide :
+        aucun outil n'est déclaré. `outils_interdits` : les outils restent déclarés (un fournisseur les exige tant que les
+        messages portent un échange d'outils) mais aucun n'est utilisable. UN SEUL essai (la boucle compte chaque appel). Lève `LLMRefusDefinitif` (dont
+        `LLMQuotaEpuise`), `LLMIndisponible` (panne, délai, `finish_reason` anormal ; `LLMReponseCoupee` pour `length`) ou
+        `SortieNonConforme` (refus du modèle, réponse hors de la forme attendue). La consommation est signalée même quand la
+        réponse est ensuite refusée. Aucune donnée dans le texte d'une erreur ni dans un journal."""
         ...

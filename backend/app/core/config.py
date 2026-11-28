@@ -235,6 +235,12 @@ class Settings(BaseSettings):
     # `reponse_v10`, `reponse_v11`, migration 0028 requise). Éteint (défaut) : comportement d'avant, base sans 0028 comprise.
     tuteur_exercice: bool = False
     exercice_max_tokens: int = Field(default=6000, ge=100)  # borne de la génération sur la voie de l'exercice
+    # Socle de l'agent (story 9.5, `chat.agent`) : boucle bornée à outils fermés. Éteint (défaut) : aucun outil n'est fourni à un
+    # modèle. Pas encore branché à la conversation (story 9.6). Appels au modèle principal par message, nouveaux essais compris,
+    # et délai total (appels au modèle et outils).
+    tuteur_agent: bool = False
+    agent_appels_max: int = Field(default=4, ge=1, le=4)
+    agent_delai_max_secondes: float = Field(default=120.0, gt=0, allow_inf_nan=False)
 
     @property
     def exercice_actif(self) -> bool:
@@ -320,6 +326,9 @@ class Settings(BaseSettings):
             raise ValueError(
                 "GENERATION_ORPHELINE_SECONDES doit dépasser GENERATION_DELAI_MAX_SECONDES d'au moins 30 secondes"
             )
+        # Story 9.5 : agent allumé, son délai total reste sous celui d'une génération. Éteint : aucun refus de plus.
+        if self.tuteur_agent and self.agent_delai_max_secondes >= self.generation_delai_max_secondes:
+            raise ValueError("AGENT_DELAI_MAX_SECONDES doit être inférieur à GENERATION_DELAI_MAX_SECONDES")
         if self.formats_autorises.strip().lower() != "pdf":
             raise ValueError("FORMATS_AUTORISES doit valoir exactement pdf (import PDF seulement en v1)")
         if self.embedding_dimension != 1536:

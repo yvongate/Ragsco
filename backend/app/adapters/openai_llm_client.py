@@ -6,7 +6,8 @@ question avec réécriture en question autonome (story 5.1, `classer_question` :
 `valider` fourni : une valeur refusée est une sortie non conforme, donc avec le nouvel essai ; quota et refus
 définitifs sans nouvel essai). Troisième usage, la génération en flux (`generer_flux`, `MODELE_PRINCIPAL`, `stream: true`, lecture des
 fragments `data:` SSE d'OpenAI) : un SEUL essai, le délai du premier fragment et le nouvel essai étant gérés par le
-pipeline ; crédit, quota ou facturation épuisés (`est_quota` : tout 402, ou 403/429 portant un code de quota,
+pipeline. Quatrième usage (story 9.5), `appeler_avec_outils` : un appel non diffusé du modèle principal avec `tools`, un SEUL essai,
+réponse lue strictement. En flux : crédit, quota ou facturation épuisés (`est_quota` : tout 402, ou 403/429 portant un code de quota,
 `insufficient_quota`, `billing_*`) : `LLMQuotaEpuise`, sans nouvel essai, avec une ligne d'erreur explicite ; flux
 coupé avant `[DONE]` : `LLMIndisponible`. Aucun texte de réponse ni de question n'est journalisé. Chaque appel : un appel puis UN SEUL nouvel essai (erreur réseau, délai, 408/409/429/5xx, ET sortie
 non conforme), puis `LLMIndisponible` ou `SortieNonConforme`. Refus définitif (clé invalide, requête refusée) :
@@ -28,8 +29,12 @@ import httpx
 
 from app.ports.llm_client import (
     JOURNAL_CREDIT_EPUISE,
+    AppelOutil,
     Classe,
     Classification,
+    DeclarationOutil,
+    MessageAgent,
+    ReponseOutils,
     FragmentReponse,
     ImagePage,
     LLMIndisponible,
@@ -114,6 +119,7 @@ class OpenAILLMClient:
         attente: Callable[[float], Awaitable[None]] = asyncio.sleep,
         modele_principal: str = "gpt-4.1",
         delai_inactivite_flux: float = 30.0,
+        delai_outils: float = 120.0,
     ) -> None:
         self._attente = attente  # injectable : les tests n'attendent pas réellement
         # Story 7.3 : `collecteur_usage(modele, usage)` facultatif, appelé après chaque appel qui rapporte sa consommation (jetons d'entrée et
@@ -131,6 +137,7 @@ class OpenAILLMClient:
         self._modele_petit = modele_petit
         self._modele_principal = modele_principal
         self._delai_inactivite_flux = delai_inactivite_flux
+        self._delai_outils = delai_outils  # story 9.5 : appel non diffusé, borné aussi par le délai total de la boucle
         self._url = f"{url_base.rstrip('/')}/chat/completions"
         self._delai_vision = delai_vision
         self._delai_petit = delai_petit
@@ -326,6 +333,59 @@ class OpenAILLMClient:
             self._signaler_usage(self._modele_principal, usage)
             yield FragmentReponse(usage=usage)
 
+    async def appeler_avec_outils(
+        self,
+        messages: Sequence[MessageAgent],
+        outils: Sequence[DeclarationOutil],
+        max_tokens: int | None,
+        *,
+        outils_interdits: bool = False,
+    ) -> ReponseOutils:
+        if not self._cle:
+            journal.error("Clé d'API du modèle absente : appel impossible")
+            raise LLMRefusDefinitif("Clé d'API absente")
+        corps: dict = {"model": self._modele_principal, "messages": [_message_agent(m) for m in messages]}
+        if outils:
+            corps["tools"] = [
+                {
+                    "type": "function",
+                    "function": {"name": o.nom, "description": o.description, "strict": True, "parameters": o.parametres},
+                }
+                for o in outils
+            ]
+            if outils_interdits:
+                corps["tool_choice"] = "none"
+        if self.temperature is not None:
+            corps["temperature"] = self.temperature
+        if max_tokens is not None:
+            corps["max_tokens"] = max_tokens
+        delai = self._delai_outils
+        try:
+            reponse = await asyncio.wait_for(
+                self._http_flux.post(
+                    self._url,
+                    json=corps,
+                    headers={"Authorization": f"Bearer {self._cle}"},
+                    timeout=httpx.Timeout(delai, connect=10.0, pool=5.0),
+                ),
+                timeout=delai,
+            )
+        except Exception as exc:  # réseau, délai ; CancelledError n'est pas interceptée
+            journal.warning("Appel du modèle avec outils en échec : %s", type(exc).__name__)
+            raise LLMIndisponible("Fournisseur du modèle indisponible") from None
+        if reponse.status_code != 200:
+            raise _erreur_de_statut(reponse, "avec outils")
+        try:
+            contenu = reponse.json()
+        except Exception:
+            raise SortieNonConforme("Réponse illisible") from None
+        usage = _lire_usage(contenu)
+        if usage is not None:  # l'appel est facturé, même si la réponse est ensuite refusée
+            self._signaler_usage(self._modele_principal, usage)
+        if isinstance(contenu, dict) and contenu.get("error") is not None and not contenu.get("choices"):
+            raise _erreur_du_corps(contenu["error"], reponse.status_code)
+        return _lire_reponse_outils(contenu, usage)
+
     # ------------------------------------------------------------------ appel
 
     async def _completer(self, modele, messages, nom_schema, schema, delai, lecteur):
@@ -429,25 +489,102 @@ def est_quota(reponse: httpx.Response) -> bool:
     if reponse.status_code not in STATUTS_QUOTA_POSSIBLES:
         return False
     try:
-        erreur = reponse.json().get("error") or {}
-        codes = {erreur.get("code"), erreur.get("type")}
+        return _porte_un_code_de_quota(reponse.json().get("error") or {})
     except Exception:
         return False
-    return bool(codes & CODES_QUOTA)
 
 
-def _erreur_de_statut(reponse: httpx.Response) -> LLMIndisponible:
-    """Erreur typée d'une réponse non 200 d'un appel en flux (corps déjà lu) ; ni corps ni clé dans le message."""
+def _porte_un_code_de_quota(erreur: dict) -> bool:
+    """L'objet `error` du fournisseur porte-t-il un code de `CODES_QUOTA` ? Lève si sa forme n'est pas lisible."""
+    return bool({erreur.get("code"), erreur.get("type")} & CODES_QUOTA)
+
+
+def _erreur_du_corps(erreur: object, statut: int) -> LLMIndisponible:
+    """Erreur typée d'une réponse 200 qui porte un objet `error` au lieu de `choices` ; rien du corps dans le message."""
+    try:
+        quota = erreur.get("code") == 402 or _porte_un_code_de_quota(erreur)  # type: ignore[attr-defined]
+    except Exception:
+        quota = False
+    if quota:
+        journal.error(JOURNAL_CREDIT_EPUISE, "modèle", statut)
+        return LLMQuotaEpuise("Quota du fournisseur épuisé")
+    journal.warning("Appel du modèle avec outils en échec : erreur du fournisseur (statut %s)", statut)
+    return LLMIndisponible("Fournisseur du modèle indisponible")
+
+
+_ROLES_AGENT = {"systeme": "system", "utilisateur": "user", "assistant": "assistant", "outil": "tool"}
+
+
+def _message_agent(message: MessageAgent) -> dict:
+    """Message du format `/chat/completions` ; un message d'assistant qui demande des outils part sans texte."""
+    corps: dict = {"role": _ROLES_AGENT[message.role], "content": message.contenu}
+    if message.appels:
+        corps["content"] = None
+        corps["tool_calls"] = [
+            {"id": a.id, "type": "function", "function": {"name": a.nom, "arguments": a.arguments}} for a in message.appels
+        ]
+    if message.role == "outil":
+        corps["tool_call_id"] = message.id_appel
+    return corps
+
+
+def _lire_usage(contenu: object) -> Usage | None:
+    """Usage facultatif d'une réponse entière ; absent ou illisible : `None`."""
+    try:
+        brut = contenu["usage"]  # type: ignore[index]
+        entree, sortie = brut["prompt_tokens"], brut["completion_tokens"]
+    except Exception:
+        return None
+    return Usage(entree, sortie) if type(entree) is int and type(sortie) is int else None
+
+
+def _lire_demande_outil(brut: object) -> AppelOutil:
+    fonction = brut.get("function") if isinstance(brut, dict) and brut.get("type") == "function" else None
+    if not isinstance(fonction, dict):
+        raise SortieNonConforme("Demande d'outil illisible")
+    identifiant, nom, arguments = brut.get("id"), fonction.get("name"), fonction.get("arguments")
+    if not (isinstance(identifiant, str) and identifiant and isinstance(nom, str) and nom and isinstance(arguments, str)):
+        raise SortieNonConforme("Demande d'outil illisible")
+    return AppelOutil(identifiant, nom, arguments)
+
+
+def _lire_reponse_outils(contenu: object, usage: Usage | None) -> ReponseOutils:
+    """Lecture stricte de la forme d'une réponse avec outils : un seul choix, `finish_reason` `stop` (texte, sans demande
+    d'outil) ou `tool_calls` (au moins une demande, identifiants distincts). `length` : `LLMReponseCoupee` ; autre fin :
+    `LLMIndisponible` ; toute autre forme : `SortieNonConforme`. Aucune donnée dans un message d'erreur."""
+    try:
+        (choix,) = contenu["choices"]  # type: ignore[index]
+        fin, message = choix["finish_reason"], choix["message"]
+        refus, texte, demandes = message.get("refusal"), message.get("content"), message.get("tool_calls")
+    except Exception:
+        raise SortieNonConforme("Réponse illisible") from None
+    if refus:
+        raise SortieNonConforme("Refus du modèle")
+    if fin not in ("stop", "tool_calls"):
+        journal.warning("Appel du modèle avec outils terminé anormalement%s", " (réponse coupée)" if fin == "length" else "")
+        if fin == "length":
+            raise LLMReponseCoupee("Réponse du modèle incomplète")
+        raise LLMIndisponible("Réponse du modèle incomplète")
+    if (texte is not None and not isinstance(texte, str)) or (demandes is not None and not isinstance(demandes, list)):
+        raise SortieNonConforme("Réponse hors de la forme attendue")
+    appels = tuple(_lire_demande_outil(d) for d in demandes or ())
+    if bool(appels) != (fin == "tool_calls") or len({a.id for a in appels}) != len(appels):
+        raise SortieNonConforme("Demandes d'outils incohérentes")
+    return ReponseOutils(texte or "", appels, usage)
+
+
+def _erreur_de_statut(reponse: httpx.Response, mode: str = "en flux") -> LLMIndisponible:
+    """Erreur typée d'une réponse non 200 d'un appel du modèle principal (corps déjà lu) ; ni corps ni clé dans le message."""
     statut = reponse.status_code
     if est_quota(reponse):
         journal.error(JOURNAL_CREDIT_EPUISE, "génération", statut)
         return LLMQuotaEpuise("Quota du fournisseur épuisé")
     if statut in STATUTS_REESSAYABLES:  # 408, 409, 429 (débit), 5xx : nouvel essai possible
-        journal.warning("Appel du modèle en flux en échec : statut %s", statut)
+        journal.warning("Appel du modèle %s en échec : statut %s", mode, statut)
         transitoire = LLMIndisponible(f"Fournisseur indisponible (statut {statut})")
         transitoire.attente = min(_lire_retry_after(reponse.headers.get("retry-after")), ATTENTE_MAX_SECONDES)
         return transitoire
-    journal.error("Appel du modèle en flux refusé : statut %s", statut)
+    journal.error("Appel du modèle %s refusé : statut %s", mode, statut)
     return LLMRefusDefinitif(f"Requête refusée (statut {statut})")
 
 

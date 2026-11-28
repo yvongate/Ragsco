@@ -67,6 +67,10 @@ class LLMCharge(_Latence, FauxLLMClient):
         await self._attendre()
         return await FauxLLMClient.classer_question(self, systeme, utilisateur, valider, **options)
 
+    async def appeler_avec_outils(self, messages, outils, max_tokens, **options):
+        await self._attendre()
+        return await FauxLLMClient.appeler_avec_outils(self, messages, outils, max_tokens, **options)
+
     async def noter_passages(self, systeme, utilisateur, nombre):
         await self._attendre()
         return await FauxLLMClient.noter_passages(self, systeme, utilisateur, nombre)

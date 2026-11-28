@@ -16,6 +16,7 @@ Un `Rejeu` traite UNE question à la fois (les `usage` relevés sont attribués 
 """
 
 import dataclasses
+import json
 import logging
 import time
 import uuid
@@ -195,6 +196,11 @@ class FondementMesure(_Mesure):
         )
 
 
+def _taille_demandes(appels: Sequence) -> int:
+    """Caractères des demandes d'outils (noms et arguments), pour l'estimation de l'usage."""
+    return sum(len(a.nom) + len(a.arguments) for a in appels)
+
+
 class LLMMesure(_Mesure):
     """Mesure `classer_question` (étape `classification`) et `generer_flux` (étape `generation`, usage lu dans le dernier fragment)."""
 
@@ -203,6 +209,30 @@ class LLMMesure(_Mesure):
     async def classer_question(self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None, **options: Any) -> Any:
         return await self._appel("classification", self._cible.classer_question(systeme, utilisateur, valider, **options), self.modele_petit, len(systeme) + len(utilisateur)
         )
+
+    async def appeler_avec_outils(
+        self, messages: Sequence, outils: Sequence, max_tokens: int | None, *, outils_interdits: bool = False
+    ) -> Any:
+        """Appel avec outils du modèle principal (story 9.5), compté dans l'étape `generation` : usage lu dans la réponse
+        (le collecteur est ignoré à cette étape), sinon estimé, arguments des demandes et schémas des outils compris."""
+        debut = time.perf_counter()
+        self._trace.courante = "generation"
+        reponse = None
+        try:
+            reponse = await self._cible.appeler_avec_outils(messages, outils, max_tokens, outils_interdits=outils_interdits)
+            return reponse
+        finally:
+            self._trace.noter_appel("generation", time.perf_counter() - debut, self._modele)
+            if reponse is not None and reponse.usage is not None:
+                self._trace.noter_usage(reponse.usage.jetons_entree, reponse.usage.jetons_sortie, self._modele, "generation")
+            else:  # appel en échec ou usage absent : entrée connue, sortie d'après la réponse reçue
+                entree = sum(len(m.contenu) + _taille_demandes(m.appels) for m in messages)
+                entree += sum(len(json.dumps(dataclasses.asdict(o), ensure_ascii=False)) for o in outils)
+                sortie = 0 if reponse is None else len(reponse.texte) + _taille_demandes(reponse.appels)
+                self._trace.noter_usage((entree + 3) // 4, (sortie + 3) // 4, self._modele, "generation", estime=True)
+            self._trace.courante = None
+            if self._rejeu is not None:
+                self._rejeu.verifier_budget()
 
     async def generer_flux(self, systeme: str, utilisateur: str, max_tokens: int | None = None) -> AsyncIterator[FragmentReponse]:
         debut = time.perf_counter()
