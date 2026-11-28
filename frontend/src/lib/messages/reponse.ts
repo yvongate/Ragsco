@@ -17,6 +17,12 @@ export const TEXTES_REPONSE = {
   retourAuTexte: "Retour au texte",
   // Réponse de décision `web` (story 3.11) : phrase fixe affichée avant le texte, jamais écrite par le modèle.
   ouvertureWeb: "Vos cours ne couvrent pas cette question. Voici ce que dit le web.",
+  // Bloc du complément hors des cours (story 9.3) : titre et mention permanente, repris dans le texte copié ;
+  // `horsCoursFin` est réservé aux lecteurs d'écran ; `horsCoursSansCours` précède le bloc sans partie cours.
+  horsCoursTitre: "Hors de vos cours",
+  horsCoursMention: "Expliqué par l'IA à partir de ses connaissances générales. Peut contenir des erreurs.",
+  horsCoursFin: "Fin du contenu hors de vos cours.",
+  horsCoursSansCours: "Vos cours ne traitent pas ce point.",
   // Note sous la Réponse quand le complément web n'a pas pu être consulté (décision `mixte`).
   webNonConsulte: "Le complément web n'a pas pu être consulté ; cette réponse s'appuie sur vos cours seuls.",
   // Repli sans mise en forme (réponse trop longue ou trop imbriquée, ou échec du rendu).

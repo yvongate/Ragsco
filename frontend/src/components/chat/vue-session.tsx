@@ -572,6 +572,7 @@ ${texte}`);
                   <Reponse
                     cle={m.id}
                     texte={m.contenu}
+                    aboutie={m.statut === "ok"}
                     sources={m.sources ?? AUCUNE_SOURCE}
                     ouvertureWeb={m.statut === "ok" && m.decision === "web" && m.issue === "ok"}
                     webNonConsulte={m.statut === "ok" && m.web_non_consulte === true}

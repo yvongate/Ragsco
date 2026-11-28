@@ -67,3 +67,15 @@ bandeau et des essais à 3, 6 puis 15 s (option `sansRejeu` du client d'API : l'
 Code : `use-liste-documents.ts`, `progression-indexation.tsx`, `detail-echec.tsx`.
 
 shadcn : initialisé avec le thème « neutral » (`frontend/components.json`) ; aucun composant shadcn.io n'est installé.
+
+Bloc « Hors de vos cours » (story 9.3, frontend) : `frontend/src/lib/complement.ts` (fonctions pures, alignées sur
+`backend/app/modules/chat/complement.py`) sépare la partie cours et le complément d'une réponse de l'assistant ; la question de
+l'étudiant n'est jamais traitée. Le découpage s'applique au texte affiché, donc de la même façon au flux en direct (texte brut du
+modèle) et au message rechargé (texte normalisé par le serveur). Les deux textes diffèrent dans du code,
+donc le rendu aussi : voir [Sessions et réponses](sessions-et-reponses.md). `components/chat/bloc-hors-cours.tsx` rend une région nommée
+(titre, mention permanente, contour pointillé `border-strong`, icône décorative, fin réservée aux lecteurs d'écran), après le texte et
+les chips de la partie cours. Son texte n'a aucun `[n]` hors code et son Markdown ne reçoit aucune source. Pendant la génération, le
+curseur d'écriture passe sur le bloc. `Reponse` reçoit `aboutie` (statut `ok` reçu) : faux, un début de marqueur en fin de texte est
+masqué ; vrai sans partie cours, « Vos cours ne traitent pas ce point. » précède le bloc. « Copier » écrit la partie cours, une ligne
+vide, le titre, la mention puis le complément ; la sélection de repli va jusqu'à la fin du bloc. Une réponse sans `[[` est rendue
+telle quelle. Textes dans `lib/messages/reponse.ts` ; contrastes déjà couverts par `tests/contraste.test.mjs` (aucune couleur nouvelle).

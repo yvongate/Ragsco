@@ -288,6 +288,7 @@ function CorpsReponse({ envoi, actions, panne }: { envoi: EnvoiLocal; actions: R
               key={estReprise(envoi) ? "reprise" : "initiale"}
               texte={envoi.texte}
               enGeneration={envoi.phase === "en_cours"}
+              aboutie={finOk}
               animee
               cle={envoi.clientMessageId}
               sources={sources}

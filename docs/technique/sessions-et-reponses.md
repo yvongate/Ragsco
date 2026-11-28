@@ -121,6 +121,26 @@ Réponse refusée est écrite `retiree` vide puis ce même code est émis) ; éc
 - Limite connue : le code garantit la séparation, pas que le modèle ne place jamais dans le complément une affirmation sur le cours ; seul le
   prompt l'interdit (mesure prévue à la story 9.7). Voir [Garde-fous](garde-fous.md) pour les contrôles.
 
+## Complément hors des cours : affichage (story 9.3)
+
+- Mêmes règles de reconnaissance que le serveur : marqueur exact, une seule fois, seul sur sa ligne (trois espaces avant au plus), hors
+  code. Sinon aucun bloc, et le client retire de l'affichage chaque occurrence exacte hors code ; il laisse celles qui sont dans du code.
+  Un complément sans aucune lettre ni aucun chiffre ne donne pas de bloc.
+- En direct, le client affiche les jetons bruts et ne les remplace pas à `fin` : il rejoue le retrait des `[n]` du complément et masque
+  un début de marqueur en fin de texte (génération : dès `[[` ; réponse interrompue ou en erreur : de même).
+- Une réponse qui porte le marqueur hors code n'est jamais annoncée comme venant du web (phrase « Vos cours ne couvrent pas cette
+  question. Voici ce que dit le web. » omise) ; sans marqueur, règle de la story 3.11 inchangée.
+- Aucun autre écran n'affiche le texte d'une réponse (la liste et la recherche de Sessions ne montrent que les titres, tirés de la
+  question ; le panneau d'extrait montre les Sources).
+- Limite, avec `TUTEUR_COMPLEMENT` allumé, le direct et le rechargement diffèrent dans du code. Le texte enregistré par le serveur perd
+  toute occurrence du marqueur et de ses variantes, même dans du code : visible en direct, elle disparaît au rechargement. Le serveur ne
+  protège des retraits de `[n]` que les blocs clôturés et le code en ligne, pas le code indenté : un `[n]` du complément dans du code
+  indenté, que le client garde, est retiré du texte enregistré (dans la partie cours, la règle des citations s'y applique aussi). Les
+  tests du client ne reprennent donc pas tous les résultats attendus des tests du serveur.
+- Autres limites : les variantes proches du marqueur (casse, espace, échappement), retirées par le serveur, ne le sont pas par le client : en
+  direct seulement, elles resteraient visibles jusqu'au rechargement. Quand le complément n'est pas admis (le serveur retire alors le
+  marqueur du texte enregistré), un marqueur écrit malgré tout par le modèle ouvrirait un bloc en direct, absent au rechargement.
+
 ## Notation des passages et décision cours / mixte / web (story 3.7, volet backend)
 
 - Migration `0012_decision_reponse.sql` (l'epic prévoyait `0011`, déjà prise) : `messages.decision` (`cours|mixte|web`) et

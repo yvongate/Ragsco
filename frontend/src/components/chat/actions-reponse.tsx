@@ -5,7 +5,8 @@ import { Check, Copy, RefreshCw, ThumbsDown, ThumbsUp, type LucideIcon } from "l
 import { ContexteToastCopie, copierDansLePressePapiers } from "@/components/chat/markdown";
 import { Toast } from "@/components/documents/toast";
 import { ErreurApi } from "@/lib/api/client";
-import { TEXTES_ACTIONS, messagePourCode } from "@/lib/messages";
+import { decouperReponse } from "@/lib/complement";
+import { TEXTES_ACTIONS, TEXTES_REPONSE, messagePourCode } from "@/lib/messages";
 import { evaluerMessage, type Evaluation } from "@/lib/sessions/api";
 import { reecrireTexteBrut } from "@/lib/sources/citations";
 import { cn } from "@/lib/utils";
@@ -16,10 +17,20 @@ const AUCUN_NUMERO: ReadonlySet<number> = new Set();
 
 /**
  * Texte Markdown copié : le texte de la Réponse sans les marqueurs de citation `[n]` (mêmes règles de
- * reconnaissance que l'affichage : jamais dans du code, `[0, 1]`, `[2024]`, `tab[1]` restent intacts).
+ * reconnaissance que l'affichage : jamais dans du code, `[0, 1]`, `[2024]`, `tab[1]` restent intacts). Avec un
+ * complément (story 9.3) : partie cours, ligne vide, titre et mention du bloc, puis le complément ; jamais le marqueur.
  */
 export function texteACopier(texte: string): string {
-  return reecrireTexteBrut(texte, AUCUN_NUMERO).trim();
+  const parties = decouperReponse(texte);
+  const cours = reecrireTexteBrut(parties.cours, AUCUN_NUMERO).trim();
+  if (parties.complement === "") return cours;
+  const bloc = `${TEXTES_REPONSE.horsCoursTitre}
+${TEXTES_REPONSE.horsCoursMention}
+
+${parties.complement}`;
+  return cours === "" ? bloc : `${cours}
+
+${bloc}`;
 }
 
 // Bouton icône de 44 px, `ink-muted` ; infobulle CSS (pseudo-élément) au survol ET au focus clavier, jamais la
@@ -173,11 +184,15 @@ export function ActionsReponse({
       return;
     }
     // Repli : le texte de la Réponse est sélectionné (copie à la main) ; le focus reste sur le bouton.
-    const zone = groupe.current?.closest("article")?.querySelector("[data-texte-reponse]");
+    const article = groupe.current?.closest("article");
+    const zone = article?.querySelector("[data-texte-reponse]");
+    const complement = article?.querySelector("[data-bloc-hors-cours]");
     const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
     if (zone && selection) {
       const plage = document.createRange();
       plage.selectNodeContents(zone);
+      // Avec un complément, la sélection va jusqu'à la fin du bloc, titre et mention compris.
+      if (complement) plage.setEnd(complement, complement.childNodes.length);
       selection.removeAllRanges();
       selection.addRange(plage);
     }

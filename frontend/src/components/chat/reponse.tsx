@@ -1,12 +1,14 @@
 "use client";
 
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { BlocHorsCours } from "@/components/chat/bloc-hors-cours";
 import { ContexteSuivi } from "@/components/chat/contexte-suivi";
 import { ContenuMarkdown } from "@/components/chat/markdown";
 import { Message } from "@/components/chat/message";
 import { Info } from "lucide-react";
 import { SourcesDeCours } from "@/components/sources/sources-de-cours";
 import { SourcesWeb } from "@/components/sources/sources-web";
+import { decouperReponse } from "@/lib/complement";
 import { TEXTES_REPONSE } from "@/lib/messages";
 import { masquerMarqueurPartiel } from "@/lib/sources/citations";
 import { sourcesCitables, sourcesDeCours, sourcesWeb } from "@/lib/sources/presentation";
@@ -96,6 +98,7 @@ export function useTexteRegroupe(texte: string, enGeneration: boolean): string {
 export function Reponse({
   texte,
   enGeneration = false,
+  aboutie = false,
   animee = false,
   cle = "",
   sources,
@@ -106,6 +109,8 @@ export function Reponse({
 }: {
   texte: string;
   enGeneration?: boolean;
+  /** Réponse terminée avec le statut `ok` ; faux pendant la génération, après une interruption ou une erreur. */
+  aboutie?: boolean;
   animee?: boolean;
   /** Identifiant de la Réponse (message) : relie ses citations au panneau d'extrait. */
   cle?: string;
@@ -137,14 +142,24 @@ export function Reponse({
   const cours = useMemo(() => sourcesDeCours(citables), [citables]);
   const web = useMemo(() => sourcesWeb(citables), [citables]);
   const pourMarkdown = citables === undefined ? undefined : (citables ?? AUCUNE_SOURCE);
+  // Partie cours et complément « Hors de vos cours » (story 9.3).
+  const { cours: partieCours, complement, porteMarqueur } = useMemo(
+    () => decouperReponse(affiche, { partielle: !aboutie }),
+    [affiche, aboutie],
+  );
   // Un marqueur encore incomplet (`[`, `[1`, `[1, `) est masqué tant que la génération dure, avant ET après `sources`.
-  const texteMd = citables !== undefined && enGeneration ? masquerMarqueurPartiel(affiche) : affiche;
+  const texteMd = citables !== undefined && enGeneration ? masquerMarqueurPartiel(partieCours) : partieCours;
+  const curseur = enGeneration && !reduit;
   return (
-    <Message role="reponse" animee={animee && !reduit} curseur={enGeneration && !reduit} decritPar={noteId}>
-      {ouvertureWeb && (
+    <Message role="reponse" animee={animee && !reduit} curseur={curseur && complement === ""} decritPar={noteId}>
+      {/* La phrase du web ne vaut jamais pour une réponse qui porte le marqueur : son complément ne vient pas du web. */}
+      {ouvertureWeb && !porteMarqueur && (
         <p data-testid="ouverture-web" className="mb-3 font-medium text-ink">
           {TEXTES_REPONSE.ouvertureWeb}
         </p>
+      )}
+      {complement !== "" && partieCours === "" && aboutie && !enGeneration && (
+        <p data-testid="sans-partie-cours">{TEXTES_REPONSE.horsCoursSansCours}</p>
       )}
       {/* Zone du texte : cible de la sélection de repli quand la copie est refusée (story 3.12). */}
       <div data-texte-reponse="">
@@ -159,6 +174,7 @@ export function Reponse({
           {TEXTES_REPONSE.webNonConsulte}
         </p>
       )}
+      {complement !== "" && <BlocHorsCours texte={complement} curseur={curseur} />}
       {!enGeneration && actions}
     </Message>
   );
