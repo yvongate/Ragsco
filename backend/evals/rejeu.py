@@ -30,7 +30,7 @@ from app.modules.guardrails import service as guardrails_service
 from app.modules.guardrails.evenements import MOTIFS_EVENEMENT, TYPE_AVEC_MOTIF, TYPES_EVENEMENT
 from app.ports.llm_client import ErreurLLM, FragmentReponse, LLMQuotaEpuise, Usage
 from app.ports.pipeline_reponse import ContexteSession, DemandeReponse, MessageContexte, ProductionSources
-from app.prompts import classification_question_v3, fondement_v4, notation_v2, reponse_v4, reponse_v5, reprise_reponse_v1
+from app.prompts import classification_question_v3, classification_question_v4, fondement_v4, notation_v2, reponse_v4, reponse_v5, reprise_reponse_v1
 from evals.trace import TraceEtapes, empreinte_configuration
 
 journal = logging.getLogger("evals")
@@ -185,8 +185,8 @@ class LLMMesure(_Mesure):
 
     modele_petit: str | None = None
 
-    async def classer_question(self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None) -> Any:
-        return await self._appel("classification", self._cible.classer_question(systeme, utilisateur, valider), self.modele_petit, len(systeme) + len(utilisateur)
+    async def classer_question(self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None, **options: Any) -> Any:
+        return await self._appel("classification", self._cible.classer_question(systeme, utilisateur, valider, **options), self.modele_petit, len(systeme) + len(utilisateur)
         )
 
     async def generer_flux(self, systeme: str, utilisateur: str, max_tokens: int | None = None) -> AsyncIterator[FragmentReponse]:
@@ -229,12 +229,20 @@ def configuration_effective(ports: PortsPipeline, modeles: dict[str, str], tempe
     # Reranker croisé : son modèle entre dans la configuration (donc dans l'empreinte) seulement quand il est branché, pour que les
     # exécutions avec et sans reranker diffèrent sans changer l'empreinte des exécutions et des références d'avant.
     reranker = (getattr(ports.reclasseur, "modele", "") or "") if ports.reclasseur is not None else ""
+    # Conversation (story 9.1) : même règle que le reranker. Éteinte, la configuration (donc l'empreinte) est celle d'avant ;
+    # allumée, `tuteur_conversation` figure dans les paramètres et la classification est la version 4.
+    parametres = dataclasses.asdict(ports.parametres)
+    prompts = dict(VERSIONS_PROMPTS)
+    if ports.parametres.tuteur_conversation:
+        prompts["classification"] = classification_question_v4
+    else:
+        del parametres["tuteur_conversation"]
     return {
         **({"reranker": reranker} if reranker else {}),
         "modeles": dict(sorted(modeles.items())),
-        "prompts": {nom: module.__name__.rsplit(".", 1)[-1] for nom, module in sorted(VERSIONS_PROMPTS.items())},
+        "prompts": {nom: module.__name__.rsplit(".", 1)[-1] for nom, module in sorted(prompts.items())},
         "guardrails_version": garde.version,
-        "parametres": dataclasses.asdict(ports.parametres),
+        "parametres": parametres,
         "temperature": temperature,
         "web": web,
     }
@@ -425,6 +433,7 @@ class Rejeu:
             contexte=contexte,
             question_autonome=classification.question_autonome if contexte.messages else None,
             sujet_sensible=classification.sujet_sensible,
+            intention=classification.intention,
         )
         production: ProductionSources | None = None
         fin: dict | None = None

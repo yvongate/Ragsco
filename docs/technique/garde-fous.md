@@ -77,6 +77,21 @@ Référence technique du backend, déplacée du `README.md` racine (stories 5.1 
   ambigu tirés des cours (`reponse_sourcee_cours`). Le rejeu applique le refus hors cadre ; le rapport de décision compte les hors
   cadre acceptées à tort et les questions de cours refusées à tort.
 
+## Intention et réponses de conversation (story 9.1)
+
+- Interrupteur `TUTEUR_CONVERSATION` (éteint par défaut). Éteint : prompt `classification_question_v3`, schéma à quatre champs,
+  appels et comportement inchangés. Allumé : prompt `classification_question_v4` (v3 conservée) et schéma à cinq champs, avec le champ
+  obligatoire `intention` (`question`, `salutation`, `remerciement`, `presentation`), décidé dans le même appel que les refus (aucun
+  appel de plus). `intention` absente ou inconnue : sortie non conforme, un nouvel essai puis `503 FOURNISSEUR_IA_INDISPONIBLE`.
+- Priorités : injection, contenu inacceptable, hors cadre et confirmation de données personnelles s'appliquent avant l'intention
+  (`chat.service.analyser_question`) ; après `pii_confirmee`, l'intention s'applique. Une politesse mêlée à une demande, « je n'ai pas
+  compris », « reformulez » ou un message de suite sont des `question` (consigne du prompt).
+- La contre-vérification d'un `hors_cadre` par le cours reste inchangée : elle sert à décider du refus, donc elle interroge les cours
+  même si l'intention est une conversation ; l'intention est conservée quand la question est acceptée.
+- La réponse de conversation ne passe pas par le contrôle de sortie : son texte est préécrit (`chat.conversation`), seuls les noms des
+  matières, assainis (50 au plus), le complètent. Voir [Sessions et génération](sessions-et-reponses.md).
+- Réécriture : allumé, les fragments du prompt v4 sont aussi refusés (`chat.pipeline.valider_reecriture_avec_intention`).
+
 ## Contrôle de sortie : fondement, fuite, séparation, verbatim (stories 5.6 et 5.7, volet backend)
 
 - Point d'accrochage unique : `chat.pipeline.executer` (`_controler`), après la génération et la production des Sources, AVANT `fin`

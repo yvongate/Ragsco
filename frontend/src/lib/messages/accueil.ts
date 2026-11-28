@@ -1,18 +1,10 @@
-// Textes de l'Accueil (salutation, titre, suggestions) et du compositeur de question.
+// Textes de l'Accueil (salutation, titre, sous-titre) et du compositeur de question.
 // Vouvoiement, sans point d'exclamation ni emoji.
 
 export const TEXTES_ACCUEIL = {
   salutation: "Bonjour",
   titre: "Que souhaitez-vous apprendre aujourd'hui ?",
-  sousTitre:
-    "Ragsco répond à partir des cours, TD, TP et anciens sujets disponibles. Chaque réponse cite ses sources ; une recherche web complète si les documents ne suffisent pas.",
-  suggestionsLibelle: "Suggestions de questions",
-  suggestions: [
-    "Explique-moi les bases du Machine Learning.",
-    "Quelle différence entre TCP et UDP ?",
-    "Quelle est la différence entre une API REST et GraphQL ?",
-    "Qu'est-ce que TCP et comment fiabilise-t-il la transmission ?",
-  ],
+  sousTitre: "Posez une question sur vos cours. Ragsco cite ses sources.",
 } as const;
 
 /** « Bonjour <prénom> », ou « Bonjour » seul si le prénom est inconnu. */

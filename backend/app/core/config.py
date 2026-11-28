@@ -221,6 +221,10 @@ class Settings(BaseSettings):
     resume_taille_max: int = Field(default=1500, ge=100)
     resume_messages_par_appel: int = Field(default=30, ge=1)
     resume_message_tronque: int = Field(default=1200, ge=100)
+    # Conversation (story 9.1) : allumé, la classification rend aussi une intention (`classification_question_v4`) et une
+    # salutation, un remerciement ou une demande de présentation reçoit une réponse préécrite, sans recherche ni génération.
+    # Éteint (défaut) : prompt, schéma, appels et comportement d'avant. Activation prévue à la story 9.7.
+    tuteur_conversation: bool = False
 
     @property
     def origines_cors(self) -> list[str]:

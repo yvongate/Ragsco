@@ -143,6 +143,7 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
         contexte=contexte,
         question_autonome=classification.question_autonome if contexte.messages else None,
         sujet_sensible=classification.sujet_sensible,
+        intention=classification.intention,
     )
     jetons: list[str] = []  # tout ce qui a été émis (mesure de la fuite)
     juges: list[str] = []  # la Réponse jugée : remise à zéro à la reprise

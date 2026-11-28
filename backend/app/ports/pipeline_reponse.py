@@ -21,7 +21,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from app.ports.llm_client import Classification
+from app.ports.llm_client import Classification, Intention
 
 
 class MessageContexte(BaseModel):
@@ -126,6 +126,8 @@ class DemandeReponse:
     question_autonome: str | None = None
     # Drapeau de la classification (story 5.1) : repris dans `fin.sujet_sensible` ; sa persistance relève de la story 5.5.
     sujet_sensible: bool = False
+    # Intention de la classification (story 9.1) : `question` tant que l'interrupteur de la conversation est éteint.
+    intention: Intention = "question"
 
 
 class PipelineReponse(Protocol):

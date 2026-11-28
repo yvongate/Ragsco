@@ -113,6 +113,12 @@ devient `ok` (niveau 0, `sujet_sensible` conservé). Toutes les notes à 0 ou au
 `couverture` (`{"issue": "acceptee" | "refusee" | "indisponible", "note_max", "similarite_max"}`). `executer` trace en plus
 `similarite_max` (similarité cosinus maximale question / passages de la recherche vectorielle, `None` si inconnue) après la
 recherche ; seulement enregistrée, jamais utilisée comme seuil.
+
+Conversation (story 9.1, `ParametresPipeline.tuteur_conversation`, éteint par défaut) : allumé, la classification utilise
+`classification_question_v4` et rend aussi une `intention`. `salutation`, `remerciement` ou `presentation` : `executer` émet
+`etape` `analyse` (même règle que ci-dessus), un `jeton` portant le texte préécrit (`chat.conversation`) puis `fin` `ok`
+(`decision` nul, `issue` `ok`, `web_non_consulte` et `sujet_sensible` faux), sans aucune autre étape. Éteint : appels et
+comportement inchangés.
 """
 
 import asyncio
@@ -123,7 +129,7 @@ import re
 import unicodedata
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from app.core.config import Settings
@@ -136,6 +142,7 @@ from app.modules.chat.blocs import (
     question_neutralisee,
 )
 from app.modules.chat.citations import NOMBRE_MAX_PASSAGES, produire_sources
+from app.modules.chat.conversation import INTENTIONS_CONVERSATION, reponse_de_conversation
 from app.modules.chat.ecarts import ecarter_passages, ecarter_resultats_web
 from app.modules.chat.controles import (
     MOTIF_INDISPONIBLE,
@@ -235,6 +242,7 @@ class ParametresPipeline:
     delai_reclassement: float = 6.0  # reclassement croisé : plafond de l'appel (aucun nouvel essai) ; au-delà, ordre RRF
     couverture_note_min: int = 2  # contre-vérification : note minimale d'au moins un passage pour accepter la question
     delai_couverture: float = 25.0  # contre-vérification d'un `hors_cadre` par le cours : plafond GLOBAL ; au-delà, acceptée
+    tuteur_conversation: bool = False  # story 9.1 : intention à la classification et réponses de conversation préécrites
 
     @classmethod
     def depuis(cls, reglages: Settings) -> "ParametresPipeline":
@@ -246,6 +254,7 @@ class ParametresPipeline:
             delai_recherche=reglages.recherche_delai_secondes,
             delai_premier_jeton=reglages.premier_jeton_delai_secondes,
             delai_reecriture=reglages.llm_delai_petit_secondes,
+            tuteur_conversation=reglages.tuteur_conversation,
             plafond_message_contexte=reglages.contexte_message_plafond_caracteres,
             marge_reecriture=reglages.reecriture_marge_secondes,
             delai_notation=reglages.llm_delai_petit_secondes,
@@ -596,6 +605,23 @@ def controle_de_sortie(garde_fous: ConfigGardeFous, secrets: Iterable[str] = ())
     return ControleSortie(garde_fous, reponse_v1.CANARI, tuple(secrets), _normaliser_mots, _mots, _empreintes_prompts)
 
 
+@functools.lru_cache(maxsize=1)
+def _empreintes_classification_v4() -> frozenset[tuple[str, ...]]:
+    """Empreintes du prompt de classification avec intention (story 9.1), à part : le modèle de génération ne le reçoit jamais,
+    et l'interrupteur éteint ne doit rien changer aux contrôles."""
+    mots = _mots(guardrails_service.systeme_de_classification(charger_garde_fous(), avec_intention=True))
+    return frozenset(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1))
+
+
+def valider_reecriture_avec_intention(texte: str) -> str:
+    """`valider_reecriture`, plus les fragments du prompt de classification avec intention (interrupteur allumé)."""
+    mots = _mots(texte)
+    empreintes = _empreintes_classification_v4()
+    if any(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) in empreintes for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1)):
+        raise ReecritureSuspecte("Réécriture suspecte")
+    return valider_reecriture(texte)
+
+
 def _alphabet(c: str) -> str:
     return unicodedata.name(c, " ").split(" ", 1)[0]
 
@@ -688,10 +714,11 @@ async def classer(
             blocs,
             question,
             avec_contexte=bool(contexte.messages),
-            valider=valider_reecriture,
+            valider=valider_reecriture_avec_intention if reglages.tuteur_conversation else valider_reecriture,
             delai_max=2 * reglages.delai_reecriture + reglages.marge_reecriture,
             matieres=matieres,
             documents=documents,
+            avec_intention=reglages.tuteur_conversation,
         )
     except (LLMIndisponible, SortieNonConforme) as exc:
         journal.warning("Classification de la question en échec : %s", type(exc).__name__)
@@ -700,7 +727,7 @@ async def classer(
         return classification
     question_de_recherche = classification.question_autonome if contexte.messages else question
     if await verifier_couverture(question_de_recherche, ports, traceur):
-        return Classification("ok", 0, classification.sujet_sensible, classification.question_autonome)
+        return replace(classification, categorie="ok", niveau=0)  # l'intention est conservée
     return classification
 
 
@@ -840,13 +867,15 @@ async def executer(
     question_autonome: str | None = None,
     sujet_sensible: bool = False,
     avec_analyse: bool = False,
+    intention: str = "question",
 ) -> AsyncIterator[EvenementSSE]:
     """Événements de la réponse à `question` ; ne lève rien d'attendu : les pannes sont des événements `erreur`.
 
     `question_autonome` (calculée avant par `classer`, seulement si la Session a un contexte) sert à la recherche ; absente
     (premier message de la Session), la question d'origine sert de question de recherche. `etape` `analyse` est émis en
     premier si `avec_analyse` (toute question, `PipelineReel`) ou si une question autonome est fournie. `sujet_sensible` :
-    drapeau de la classification, repris dans `fin`."""
+    drapeau de la classification, repris dans `fin`. `intention` (story 9.1, interrupteur allumé) : une intention de
+    conversation reçoit sa réponse préécrite (voir `_converser`), sans aucune des étapes qui suivent."""
     reglages = ports.parametres
     budget_ecarts = [PLAFOND_ECARTS_PAR_QUESTION]
     question_de_recherche = question
@@ -855,6 +884,10 @@ async def executer(
     if question_autonome is not None:
         question_de_recherche = question_autonome
         _tracer(traceur, "question_autonome", question_autonome)
+    if reglages.tuteur_conversation and intention in INTENTIONS_CONVERSATION:
+        async for evenement in _converser(intention, ports):
+            yield evenement
+        return
     # 1. Recherche : nombre de Documents interrogeables, embedding de la question, Retriever.
     try:
         nb_documents = await _avec_reprise(ports.retriever.compter_documents, reglages.delai_recherche, ESSAIS_RETRIEVER)
@@ -957,6 +990,15 @@ async def executer(
         pages_exclues=pages_ecartees,
     ):
         yield evenement
+
+
+async def _converser(intention: str, ports: PortsPipeline) -> AsyncIterator[EvenementSSE]:
+    """Réponse de conversation (story 9.1) : UN `jeton` portant le texte préécrit puis `fin` `ok` sans décision. Aucun appel à
+    l'Embedder, au Retriever, au reclasseur, à la notation, au web, à la génération ni au contrôle du fondement ; aucune
+    Source. Seule la présentation lit les noms des matières (lecture bornée ; en échec, la phrase des matières est omise)."""
+    matieres = await _lire_noms(ports.lister_matieres, "matières") if intention == "presentation" else ()
+    yield _evenement("jeton", charge(JetonEvenement(texte=reponse_de_conversation(intention, matieres))))
+    yield _fin(None, "ok")
 
 
 REQUETE_WEB_MAX = 400  # caractères de la requête rédigée envoyée au service de recherche
@@ -1664,6 +1706,7 @@ class PipelineReel:
             question_autonome=demande.question_autonome,
             sujet_sensible=demande.sujet_sensible,
             avec_analyse=True,
+            intention=demande.intention,
         ):
             if evenement.nom == "fin":
                 evenement = _evenement(

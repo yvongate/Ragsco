@@ -37,6 +37,14 @@ Un flux est une suite d'événements qui se termine par exactement un événemen
    `statut: "retiree"` ; une coupure par le client écrit la même réponse retirée. Les échecs de vérification du compte, de la Session et de la connexion gardent leurs
    événements `erreur`. La fuite du prompt dans la reprise l'arrête aussitôt (`retrait` `contenu_non_conforme`, sans second `verification`).
 
+8. Réponse de conversation (interrupteur serveur `TUTEUR_CONVERSATION`, éteint par défaut) : une salutation, un remerciement ou une demande de
+   présentation reçoit un texte préécrit par `etape` `analyse`, un `jeton` portant le texte entier, puis `fin` avec `statut: "ok"`,
+   `decision: null`, `issue: "ok"`, `web_non_consulte: false` et `sujet_sensible: false`. Ni autre `etape`, ni `sources`, ni `retrait` :
+   aucune recherche, génération ou vérification n'a lieu pour répondre. Exception : un message de conversation que la classification juge
+   hors cadre au niveau du refus est d'abord contre-vérifié par le cours (recherche et notation, sans génération), comme toute question ainsi
+   classée ; le refus `422 HORS_CADRE` reste prioritaire. La régénération suit la même voie et le rejeu redonne la même `fin`. Changement
+   compatible : les noms d'événements et les champs sont inchangés (version du contrat : `1`).
+
 Un rejeu (voir plus bas) n'émet aucun `etape`.
 
 ## Événements
@@ -97,7 +105,7 @@ masquée. Toujours suivi de `fin` avec `statut: "retiree"`.
 ### `fin`
 
 Dernier événement d'une réponse réussie. `decision` : `cours` (réponse tirée des cours), `mixte` (cours et complément web, ou cours seuls si le
-web n'a pas pu être consulté) ou `web` (aucun cours ne suffit). `issue` : `ok`, ou `AUCUNE_SOURCE_FIABLE` (aveu : aucune génération, message vide).
+web n'a pas pu être consulté) ou `web` (aucun cours ne suffit) ; `null` pour une réponse de conversation (règle 8). `issue` : `ok`, ou `AUCUNE_SOURCE_FIABLE` (aveu : aucune génération, message vide).
 `web_non_consulte` est vrai quand le complément web était nécessaire mais n'a pas pu être consulté. `sujet_sensible` est repris de la classification
 de la question.
 

@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { Composer, envoiReussi, type ErreurCompositeur, type SurEnvoyer } from "@/components/chat/composer";
 import { DialoguePii } from "@/components/chat/dialogue-pii";
-import { Suggestions } from "@/components/chat/suggestions";
 import { MessageErreurEnvoi } from "@/components/chat/envoi-en-direct";
 import { useBrouillon } from "@/components/chat/use-brouillon";
 import { useEchecEnvoi } from "@/components/chat/use-envoi";
@@ -34,14 +33,14 @@ export type PropsVueAccueil = {
   surModification?: () => void;
 };
 
-// Accueil : salutation, titre, sous-titre, suggestions et compositeur. Sur grand écran, le
+// Accueil : salutation, titre, sous-titre et compositeur. Sur grand écran, le
 // compositeur est centré dans le flux puis ancré en bas après le premier envoi réussi ; sur mobile
 // il est toujours ancré en bas (zone de sécurité, remontée par le clavier virtuel).
 export function VueAccueil({ surEnvoyer, erreur = null, codeErreur = null, surModification }: PropsVueAccueil) {
   const profil = useProfilEnCache();
   const { texte, changer } = useBrouillon(null);
   const decalage = useDecalageClavier();
-  // Limite par minute (story 5.3) : les suggestions sont suspendues comme le compositeur (bandeau et décompte dans le compositeur).
+  // Limite par minute (story 5.3) : aucun envoi pendant le décompte (bandeau et décompte dans le compositeur).
   const limite = useLimiteEnvoi();
   const [aEnvoye, setAEnvoye] = useState(false);
   const [enCours, setEnCours] = useState(false);
@@ -56,8 +55,7 @@ export function VueAccueil({ surEnvoyer, erreur = null, codeErreur = null, surMo
     changer(valeur);
   };
 
-  // Un seul envoi à la fois, suggestions et compositeur confondus. Le compositeur vide lui-même
-  // son champ en cas de succès ; une suggestion n'y touche jamais (le brouillon est conservé).
+  // Un seul envoi à la fois. Le compositeur vide lui-même son champ en cas de succès.
   const envoyer = async (question: string): Promise<boolean> => {
     if (verrou.current || limite.restant !== null) return false;
     verrou.current = true;
@@ -81,14 +79,11 @@ export function VueAccueil({ surEnvoyer, erreur = null, codeErreur = null, surMo
         !aEnvoye && "min-[821px]:justify-center",
       )}
     >
-      <div className="flex flex-col gap-6 pb-6">
-        <header className="flex flex-col gap-2">
-          <p className="title min-w-0 break-words text-ink-muted">{salutation(prenomDuProfil(profil?.nom))}</p>
-          <h1 className="display text-ink">{TEXTES_ACCUEIL.titre}</h1>
-          <p className="body text-ink-muted">{TEXTES_ACCUEIL.sousTitre}</p>
-        </header>
-        <Suggestions surEnvoyer={(q) => void envoyer(q)} desactive={enCours || limite.restant !== null} />
-      </div>
+      <header className="flex flex-col gap-2 pb-6">
+        <p className="title min-w-0 break-words text-ink-muted">{salutation(prenomDuProfil(profil?.nom))}</p>
+        <h1 className="display text-ink">{TEXTES_ACCUEIL.titre}</h1>
+        <p className="body text-ink-muted">{TEXTES_ACCUEIL.sousTitre}</p>
+      </header>
 
       <div
         data-testid="zone-compositeur"

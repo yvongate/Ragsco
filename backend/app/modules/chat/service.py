@@ -36,6 +36,9 @@ contrôlée ; flux encore ouvert : `retrait` puis `fin`. Une reprise qui échoue
 jamais un Stop) compte UNE `erreur` (story 6.1) bien que la Réponse soit écrite `retiree`.
 Les échecs de vérification du compte et de la Session (AR-31) gardent leurs règles.
 
+Conversation (story 9.1) : `fin` sans décision écrit `decision` et `issue` nuls ; l'événement `fin` garde `issue` `ok` (champ
+obligatoire du contrat), que le rejeu redonne.
+
 Complément web (story 3.11) : la production porte aussi les Sources web (titre, URL, domaine et extrait FIGÉS, valeurs du
 service de recherche) ; elles s'écrivent avec les Sources de cours, dans la même transaction, et `fin.web_non_consulte` est
 écrit avec le texte, le statut, la décision et l'issue. `sources` sépare `cours` (cours et visuel) et `web`.
@@ -61,7 +64,7 @@ from app.modules.chat.schemas import FinEvenement, JetonEvenement, RetraitEvenem
 from app.modules.guardrails import service as guardrails_service
 from app.modules.sessions import service as sessions_service
 from app.modules.sessions.schemas import SourceCitee
-from app.ports.llm_client import ErreurLLM, LLMClient, LLMQuotaEpuise
+from app.ports.llm_client import ErreurLLM, Intention, LLMClient, LLMQuotaEpuise
 from app.ports.pipeline_reponse import (
     ContexteSession,
     DemandeReponse,
@@ -107,10 +110,11 @@ PAUSE_ENTRE_ESSAIS = 0.2
 @dataclass(frozen=True)
 class AnalyseQuestion:
     """Issue de la classification d'une question acceptée : `question_autonome` (`None` sans contexte : la question d'origine
-    sert de question de recherche) et `sujet_sensible` (repris dans `fin`)."""
+    sert de question de recherche), `sujet_sensible` (repris dans `fin`) et `intention` (story 9.1)."""
 
     question_autonome: str | None
     sujet_sensible: bool
+    intention: Intention = "question"
 
 
 async def analyser_question(
@@ -148,7 +152,8 @@ async def analyser_question(
     if appliquer_refus:
         await guardrails_service.exiger_question_acceptable(pool, classification, garde_fous, pii_confirmee)
     autonome = classification.question_autonome if contexte.messages else None
-    return AnalyseQuestion(autonome, classification.sujet_sensible)
+    # L'intention n'est rendue qu'après les refus et la confirmation de données personnelles, qui gardent la priorité.
+    return AnalyseQuestion(autonome, classification.sujet_sensible, classification.intention)
 
 
 async def controler_debit(pool, reglages, proprietaire_id) -> None:
@@ -263,7 +268,8 @@ async def rejouer_reponse(reponse: sessions_service.ReponseRejouee) -> AsyncIter
     """Rejeu d'une Réponse `ok` stockée (story 3.13), SANS appel au modèle ni réécriture ni écriture. Contrat du rejeu : un seul
     événement `jeton` portant le texte COMPLET enregistré (omis si le texte est vide : aveu `AUCUNE_SOURCE_FIABLE`), puis
     `sources` (s'il y a au moins une Source, schéma `SourceCitee` de `GET …/messages`), puis `fin` avec `decision`, `issue` et
-    `web_non_consulte` et `sujet_sensible` enregistrés (story 5.5) ; `issue` vaut `ok` pour une ligne ancienne sans issue.
+    `web_non_consulte` et `sujet_sensible` enregistrés (story 5.5) ; `issue` vaut `ok` pour une ligne sans issue : ligne ancienne,
+    ou réponse de conversation (story 9.1 : `decision` et `issue` nuls en base).
     Aucun événement `etape` : le client n'a rien à montrer d'une recherche qui n'a pas lieu."""
     if reponse.contenu:
         yield sse.trame("jeton", charge(JetonEvenement(texte=reponse.contenu)))
@@ -720,11 +726,13 @@ class FluxReponse:
                             self._panne_de_reprise,
                         )
                     else:
+                        decision = evenement.donnees.get("decision")
                         self._fin_en_attente = (
                             "ok",
                             _sans_nul(production.texte if production is not None else "".join(texte)),
-                            evenement.donnees.get("decision"),
-                            evenement.donnees.get("issue"),
+                            decision,
+                            # Sans décision (conversation, story 9.1), `issue` n'est pas écrite (contrainte de la migration 0012).
+                            evenement.donnees.get("issue") if decision is not None else None,
                             production,
                             bool(evenement.donnees.get("web_non_consulte", False)),
                             None,

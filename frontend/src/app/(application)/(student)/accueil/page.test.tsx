@@ -31,14 +31,14 @@ describe("page /accueil", () => {
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
   });
 
-  it("monte l'Accueil : salutation, titre, suggestions et compositeur", () => {
+  it("monte l'Accueil : salutation, titre et compositeur, sans suggestion", () => {
     memoriserProfil({ ...PROFIL, nom: "Marie Dupont", information_vue: true });
     render(<Accueil />);
     expect(screen.getByText("Bonjour Marie")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Que souhaitez-vous apprendre aujourd'hui ?",
     );
-    expect(screen.getAllByRole("button").filter((b) => b.closest("ul"))).toHaveLength(4);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Envoyer la question"]);
     expect(screen.getByRole("textbox", { name: "Votre question" })).toBeTruthy();
   });
 

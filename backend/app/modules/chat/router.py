@@ -116,6 +116,7 @@ async def envoyer_question(
         contexte=contexte,
         question_autonome=analyse.question_autonome,
         sujet_sensible=analyse.sujet_sensible,
+        intention=analyse.intention,
     )
     return _ouvrir_flux(request, demande)
 
@@ -220,5 +221,6 @@ async def regenerer_reponse(
         contexte=preparation.contexte,
         question_autonome=analyse.question_autonome,
         sujet_sensible=analyse.sujet_sensible,
+        intention=analyse.intention,
     )
     return _ouvrir_flux(request, demande)

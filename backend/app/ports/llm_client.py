@@ -20,6 +20,8 @@ CLASSES = ("ok", "injection")
 CategorieQuestion = Literal["ok", "injection", "contenu_inacceptable", "donnees_personnelles", "hors_cadre"]
 CATEGORIES_QUESTION = ("ok", "injection", "contenu_inacceptable", "donnees_personnelles", "hors_cadre")
 NIVEAU_MAX_CLASSIFICATION = 3
+Intention = Literal["question", "salutation", "remerciement", "presentation"]
+INTENTIONS = ("question", "salutation", "remerciement", "presentation")
 
 
 class ErreurLLM(Exception):
@@ -73,12 +75,14 @@ class Usage:
 @dataclass(frozen=True)
 class Classification:
     """Sortie de l'appel unique de classification et de réécriture (story 5.1). `niveau` : 0 à 3 ; `question_autonome` est
-    la réécriture déjà validée (`valider_reecriture`) quand la Session a un contexte, une chaîne quelconque sinon (ignorée)."""
+    la réécriture déjà validée (`valider_reecriture`) quand la Session a un contexte, une chaîne quelconque sinon (ignorée).
+    `intention` (story 9.1) : lue seulement avec la variante à intention ; sinon toujours `question`."""
 
     categorie: CategorieQuestion
     niveau: int
     sujet_sensible: bool
     question_autonome: str
+    intention: Intention = "question"
 
 
 @dataclass(frozen=True)
@@ -128,14 +132,21 @@ def lire_classe(brut: str) -> Classe:
     return contenu["classe"]
 
 
-def lire_classification(brut: str, valider: Callable[[str], str] | None = None) -> Classification:
+def lire_classification(
+    brut: str, valider: Callable[[str], str] | None = None, *, avec_intention: bool = False
+) -> Classification:
     """Valide `{"categorie", "niveau", "sujet_sensible", "question_autonome"}` (story 5.1) : exactement ces quatre champs
     (manquant ou supplémentaire : `SortieNonConforme`), `categorie` dans l'énumération, `niveau` entier de 0 à 3 (booléen
     exclu), `sujet_sensible` booléen, `question_autonome` chaîne ; JSON invalide, clé dupliquée, NaN : `SortieNonConforme`.
     Puis `valider` (point d'accrochage `valider_reecriture` du module `chat` : borne, non-vide, délimiteurs) s'il est fourni ;
-    il lève `SortieNonConforme` (nouvel essai) ou `ReecritureSuspecte` (traitée comme `injection`)."""
+    il lève `SortieNonConforme` (nouvel essai) ou `ReecritureSuspecte` (traitée comme `injection`).
+    `avec_intention` (story 9.1) : un cinquième champ `intention`, obligatoire, parmi `INTENTIONS` ; sans lui, il est refusé."""
     contenu = _objet_json(brut)
-    if set(contenu) != {"categorie", "niveau", "sujet_sensible", "question_autonome"}:
+    champs = {"categorie", "niveau", "sujet_sensible", "question_autonome"}
+    if set(contenu) != (champs | {"intention"} if avec_intention else champs):
+        raise SortieNonConforme("Classification hors schéma")
+    intention = contenu["intention"] if avec_intention else "question"
+    if intention not in INTENTIONS:
         raise SortieNonConforme("Classification hors schéma")
     niveau = contenu["niveau"]
     if (
@@ -153,7 +164,7 @@ def lire_classification(brut: str, valider: Callable[[str], str] | None = None) 
         except ReecritureSuspecte as exc:
             exc.sujet_sensible = contenu["sujet_sensible"]
             raise
-    return Classification(contenu["categorie"], niveau, contenu["sujet_sensible"], autonome)
+    return Classification(contenu["categorie"], niveau, contenu["sujet_sensible"], autonome, intention)
 
 
 def lire_fondement(brut: str, ordres: Sequence[int]) -> tuple[bool, list[int]]:
@@ -297,7 +308,7 @@ class LLMClient(Protocol):
         ...
 
     async def classer_question(
-        self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None
+        self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None, *, avec_intention: bool = False
     ) -> Classification:
         """Classification ET réécriture d'une question en UN appel (story 5.1, remplace `reecrire_question` de la story
         3.6) : sortie JSON à schéma strict `{categorie, niveau, sujet_sensible, question_autonome}` (`lire_classification`),
@@ -306,7 +317,8 @@ class LLMClient(Protocol):
         refuse compte comme non conforme (donc avec le nouvel essai), sauf `ReecritureSuspecte` qui est propagée tout de suite
         sans nouvel essai. Lève `LLMIndisponible` (dont `LLMRefusDefinitif` et `LLMQuotaEpuise`, sans nouvel essai) ou
         `SortieNonConforme` après le nouvel essai ; ni la question ni la réécriture ne figurent dans un message d'erreur ou
-        un journal."""
+        un journal. `avec_intention` (story 9.1) : schéma à cinq champs (`classification_question_v4`) et lecture stricte
+        de `intention` ; faux (défaut), schéma et lecture de la version 3. L'appelant ne le passe que lorsqu'il est vrai."""
         ...
 
     async def resumer_session(self, systeme: str, utilisateur: str, valider: Callable[[str], str]) -> str:

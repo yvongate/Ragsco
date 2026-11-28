@@ -71,7 +71,10 @@ class FinEvenement(_Evenement):
     quand la réponse repose sur des résultats web, `AUCUNE_SOURCE_FIABLE` sans résultat ou si le web est indisponible,
     aucune génération, message vide). `web_non_consulte` (story 3.11) : vrai quand le complément web était nécessaire
     (`mixte` ou `web`) mais n'a pas pu être consulté (délai ou erreur du service de recherche). Le schéma accepte
-    `decision` nul (compatibilité) mais le pipeline ne l'émet plus depuis la story 3.7."""
+    `decision` nul pour une réponse de conversation (story 9.1 : salutation, remerciement ou présentation, texte préécrit sans
+    recherche ni Source ; `statut` `ok`, `issue` `ok`, `web_non_consulte` et `sujet_sensible` faux). Exception à l'absence de
+    recherche : un message de conversation classé `hors_cadre` au niveau du refus passe d'abord par la contre-vérification par
+    le cours."""
 
     message_id: uuid.UUID
     statut: Literal["ok", "retiree"]

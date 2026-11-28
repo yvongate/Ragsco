@@ -81,6 +81,21 @@ Réponse refusée est écrite `retiree` vide puis ce même code est émis) ; éc
 - Configuration : `CONTEXTE_MESSAGES_NOMBRE` (6), `CONTEXTE_MESSAGE_PLAFOND_CARACTERES` (1500 : plafond d'un message
   injecté dans un prompt). `REECRITURE_MARGE_SECONDES` (4 : plafond global = 2 x délai du petit modèle + marge). La route ne tient aucune connexion du pool pendant la réécriture et répond `409` à un rejeu avant d'appeler le petit modèle. Aucune migration ; le contrat SSE connaissait déjà `etape` `analyse`.
 
+## Réponses de conversation (story 9.1)
+
+- Avec `TUTEUR_CONVERSATION=true` (éteint par défaut, voir [Garde-fous](garde-fous.md)), `AnalyseQuestion` puis `DemandeReponse`
+  transportent l'`intention`. `salutation`, `remerciement` ou `presentation` : `chat.pipeline.executer` émet `etape` `analyse`, un
+  `jeton` portant le texte préécrit (`chat.conversation`) puis `fin` (`statut` `ok`, `decision` nul, `issue` `ok`,
+  `web_non_consulte` et `sujet_sensible` faux). Aucun appel à l'Embedder, au Retriever, au reclasseur, à la notation, au web, à la
+  génération ni au contrôle du fondement, aucune Source, même sans aucun Document. Exception, en amont de la réponse : un message
+  de conversation classé `hors_cadre` au niveau du refus passe par la contre-vérification par le cours (`verifier_couverture` :
+  Embedder, Retriever, reclasseur, notation), car elle décide du refus, qui garde la priorité.
+- La présentation ajoute « Matières disponibles : … » (`lister_matieres`, lecture bornée à 3 s, noms assainis, 50 au plus) ; aucune
+  matière ou lecture en échec : la phrase est omise.
+- En base, `decision` et `issue` sont tous deux nuls (contrainte de la migration `0012`, aucune nouvelle migration) : `chat.service`
+  n'écrit pas `issue` quand `decision` est nul. Le rejeu redonne `issue` `ok`.
+- Régénération et relance : la classification est refaite et la même voie s'applique. Limites de débit inchangées.
+
 ## Notation des passages et décision cours / mixte / web (story 3.7, volet backend)
 
 - Migration `0012_decision_reponse.sql` (l'epic prévoyait `0011`, déjà prise) : `messages.decision` (`cours|mixte|web`) et

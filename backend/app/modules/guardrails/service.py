@@ -15,6 +15,7 @@ import math
 import random
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import date
 
 from app.core.errors import ErreurApplicative
@@ -23,7 +24,7 @@ from app.modules.guardrails import repository
 from app.modules.guardrails.evenements import MOTIFS_EVENEMENT, TYPE_AVEC_MOTIF, TYPES_EVENEMENT
 from app.modules.guardrails.schemas import ResultatComptage
 from app.ports.llm_client import Classification, LLMClient, LLMIndisponible, ReecritureSuspecte
-from app.prompts import classification_question_v3
+from app.prompts import classification_question_v3, classification_question_v4
 
 journal = logging.getLogger("app.guardrails")
 
@@ -258,12 +259,13 @@ async def verifier_planification_purge(pool) -> bool | None:
 
 
 def systeme_de_classification(
-    config: ConfigGardeFous, matieres: Sequence[str] = (), documents: Sequence[str] = ()
+    config: ConfigGardeFous, matieres: Sequence[str] = (), documents: Sequence[str] = (), *, avec_intention: bool = False
 ) -> str:
     """Prompt système de la classification (`classification_question_v3`), construit depuis la configuration validée au
     démarrage, les noms des matières de la classe et les titres des Documents actifs (lus en base par l'appelant ; vides :
-    « non précisées » / « non précisés »)."""
-    return classification_question_v3.systeme(
+    « non précisées » / « non précisés »). `avec_intention` (story 9.1) : `classification_question_v4`."""
+    prompt = classification_question_v4 if avec_intention else classification_question_v3
+    return prompt.systeme(
         {nom: categorie.description for nom, categorie in config.categories.items()},
         config.domaines_sujet_sensible,
         config.contenus_inacceptables,
@@ -284,6 +286,7 @@ async def classer(
     delai_max: float,
     matieres: Sequence[str] = (),
     documents: Sequence[str] = (),
+    avec_intention: bool = False,
 ) -> Classification:
     """Classification et réécriture d'une question en UN appel du petit modèle (15 s par appel, un nouvel essai : adaptateur),
     sous le plafond global `delai_max`. `blocs` : blocs de données de la question et du contexte (construits par `chat.blocs`).
@@ -293,17 +296,19 @@ async def classer(
     échec fermé, jamais de repli sur la question d'origine ni d'acceptation par défaut. Ni la question ni la réécriture ne
     sont journalisées. `matieres` : noms des matières de la classe ; vide (lecture impossible ou aucune matière), une
     classification `hors_cadre` devient `ok` (repli sûr : on ne refuse pas sans savoir ce qu'est le cadre). `documents` : titres
-    des Documents actifs, une aide au classement seulement (la couverture est contre-vérifiée par le cours dans `chat.pipeline`)."""
+    des Documents actifs, une aide au classement seulement (la couverture est contre-vérifiée par le cours dans `chat.pipeline`).
+    `avec_intention` (story 9.1, interrupteur de la conversation) : prompt et schéma de la version 4 ; faux, appel inchangé."""
     try:
         async with asyncio.timeout(delai_max):
             classification = await llm.classer_question(
-                systeme_de_classification(config, matieres, documents),
-                classification_question_v3.message_utilisateur(blocs),
+                systeme_de_classification(config, matieres, documents, avec_intention=avec_intention),
+                classification_question_v3.message_utilisateur(blocs),  # identique en version 4
                 valider if avec_contexte else None,
+                **({"avec_intention": True} if avec_intention else {}),
             )
         sans_cadre = not any(m and m.strip() for m in matieres) or CATEGORIE_HORS_CADRE not in config.categories
         if classification.categorie == CATEGORIE_HORS_CADRE and sans_cadre:
-            return Classification("ok", 0, classification.sujet_sensible, classification.question_autonome)
+            return replace(classification, categorie="ok", niveau=0)  # l'intention est conservée
         return classification
     except ReecritureSuspecte as exc:
         journal.warning("Réécriture de la question suspecte : traitée comme injection")

@@ -64,14 +64,17 @@ def sortie_classification(
     niveau: int = 0,
     sujet_sensible: bool = False,
     question_autonome: str = "Quelle notion est demandée ?",
+    intention: str | None = None,
 ) -> str:
-    """Sortie brute JSON du petit modèle pour `classer_question` (story 5.1), schéma strict."""
+    """Sortie brute JSON du petit modèle pour `classer_question` (story 5.1), schéma strict. `intention` (story 9.1) : absente
+    par défaut (schéma de la version 3)."""
     return json.dumps(
         {
             "categorie": categorie,
             "niveau": niveau,
             "sujet_sensible": sujet_sensible,
             "question_autonome": question_autonome,
+            **({} if intention is None else {"intention": intention}),
         },
         ensure_ascii=False,
     )
@@ -82,9 +85,10 @@ def sortie_fondement(soutenue: bool = True, marqueurs_non_soutenus: tuple[int, .
     return json.dumps({"soutenue": soutenue, "marqueurs_non_soutenus": list(marqueurs_non_soutenus)})
 
 
-def _completer_ancienne_sortie(sortie: str) -> str:
+def _completer_ancienne_sortie(sortie: str, avec_intention: bool = False) -> str:
     """Compatibilité des tests de la story 3.6 : une sortie `{"question_autonome": ...}` seule (ancien schéma) devient une
-    classification `ok` de niveau 0 ; toute autre chaîne est laissée telle quelle (le schéma strict la jugera)."""
+    classification `ok` de niveau 0 (avec l'intention `question` si la variante à intention est demandée) ; toute autre chaîne
+    est laissée telle quelle (le schéma strict la jugera)."""
     def _sans_doublon(paires):
         objet = dict(paires)
         if len(objet) != len(paires):
@@ -99,7 +103,8 @@ def _completer_ancienne_sortie(sortie: str) -> str:
     except ValueError:
         return sortie
     if isinstance(objet, dict) and set(objet) == {"question_autonome"}:
-        return json.dumps({"categorie": "ok", "niveau": 0, "sujet_sensible": False, **objet}, ensure_ascii=False)
+        ajout = {"intention": "question"} if avec_intention else {}
+        return json.dumps({"categorie": "ok", "niveau": 0, "sujet_sensible": False, **objet, **ajout}, ensure_ascii=False)
     return sortie
 
 
@@ -208,7 +213,7 @@ class FauxLLMClient:
 
 
     async def classer_question(
-        self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None
+        self, systeme: str, utilisateur: str, valider: Callable[[str], str] | None, *, avec_intention: bool = False
     ) -> Classification:
         self.appels_reecriture.append((systeme, utilisateur))
         if self.avant_reecriture is not None:
@@ -223,7 +228,9 @@ class FauxLLMClient:
                 await asyncio.sleep(sortie)
                 continue
             try:
-                return lire_classification(_completer_ancienne_sortie(sortie), valider)
+                return lire_classification(
+                    _completer_ancienne_sortie(sortie, avec_intention), valider, avec_intention=avec_intention
+                )
             except ReecritureSuspecte:
                 raise  # comme l'adaptateur : aucun nouvel essai
             except SortieNonConforme as exc:

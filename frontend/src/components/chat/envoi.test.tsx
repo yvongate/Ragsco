@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErreurApi } from "@/lib/api/client";
 import { MESSAGES_ERREURS, MESSAGE_REPLI, TEXTES_COMPOSITEUR, TEXTES_ENVOI } from "@/lib/messages";
-import { TEXTES_RETRAIT } from "@/lib/messages";
+import { TEXTES_ACTIONS, TEXTES_RETRAIT } from "@/lib/messages";
 import { definirDelaiAdoption, envoiEnCours, lireEtatEnvoi, reinitialiserEnvoi } from "@/lib/sessions/envoi";
 
 const push = vi.fn();
@@ -171,13 +171,59 @@ describe("envoi depuis l'Accueil", () => {
     expect(window.localStorage.getItem("ragsco:brouillon:accueil")).toBeNull();
   });
 
-  it("l'envoi d'une suggestion suit le même chemin", async () => {
+  it("l'envoi par la touche Entrée suit le même chemin", async () => {
     creerSession.mockResolvedValue({ id: A, titre: null, cree_le: "" });
     envoyerQuestion.mockResolvedValue(fluxControle().flux);
     render(<AccueilConnecte />);
-    fireEvent.click(screen.getByRole("button", { name: "Quelle différence entre TCP et UDP ?" }));
+    saisir("Quelle différence entre TCP et UDP ?");
+    fireEvent.keyDown(champ(), { key: "Enter" });
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/session/${A}`));
     expect(envoyerQuestion.mock.calls[0][1].contenu).toBe("Quelle différence entre TCP et UDP ?");
+  });
+
+  // Réponse de conversation (story 9.1) : `fin` sans décision, texte préécrit, aucune recherche.
+  const SALUTATION = "Bonjour. Posez-moi une question sur vos cours : je vous réponds en citant mes sources.";
+  const sansEtapeDeRecherche = () => {
+    expect(screen.queryByTestId("etapes-recherche")).toBeNull();
+    expect(screen.queryByText(MESSAGES_ERREURS.AUCUNE_SOURCE_FIABLE)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  };
+
+  it("réponse sans décision en direct : texte affiché et copiable, ni aveu ni étape de recherche", async () => {
+    const f = fluxControle();
+    await ouvrirSessionDepuisAccueil(f);
+    await f.evenement("etape", { etape: "analyse" });
+    await f.jeton(SALUTATION);
+    expect(screen.queryByTestId("etapes-recherche")).toBeNull(); // dès le jeton, avant `fin`
+    await f.evenement("fin", fin({ decision: null }));
+
+    await waitFor(() => expect(screen.getAllByRole("article")[1].textContent).toContain(SALUTATION));
+    sansEtapeDeRecherche();
+    expect(screen.getByRole("button", { name: TEXTES_ACTIONS.copier })).toBeTruthy();
+  });
+
+  it("réponse sans décision rechargée (décision et issue nulles) : même texte, ni aveu ni étape de recherche", async () => {
+    listerMessages.mockResolvedValue({
+      items: [
+        { id: "q", role: "utilisateur", contenu: "bonjour", statut: "ok", cree_le: "2026-11-28T10:00:00Z" },
+        {
+          id: MSG,
+          role: "assistant",
+          contenu: SALUTATION,
+          statut: "ok",
+          cree_le: "2026-11-28T10:00:01Z",
+          decision: null,
+          issue: null,
+          web_non_consulte: false,
+          sujet_sensible: false,
+          sources: [],
+        },
+      ],
+    });
+    render(<VueSession sessionId={A} />);
+    await waitFor(() => expect(screen.getAllByRole("article")[1].textContent).toContain(SALUTATION));
+    sansEtapeDeRecherche();
+    expect(screen.getByRole("button", { name: TEXTES_ACTIONS.copier })).toBeTruthy();
   });
 
   it("échec de création de la Session : aucune navigation, saisie conservée, message du code", async () => {
@@ -654,13 +700,13 @@ describe("échecs JSON avant le flux : autres codes", () => {
 });
 
 describe("envoi refusé, abandon et navigation interrompue", () => {
-  it("envois simultanés (suggestion puis compositeur) : une seule Session, un seul envoi", async () => {
+  it("envois simultanés (Entrée puis bouton du compositeur) : une seule Session, un seul envoi", async () => {
     const creation = differe<{ id: string; titre: null; cree_le: string }>();
     creerSession.mockReturnValue(creation.promesse);
     envoyerQuestion.mockResolvedValue(fluxControle().flux);
     render(<AccueilConnecte />);
     saisir("Autre question");
-    fireEvent.click(screen.getByRole("button", { name: "Quelle différence entre TCP et UDP ?" }));
+    fireEvent.keyDown(champ(), { key: "Enter" });
     envoyerClic();
     fireEvent.keyDown(champ(), { key: "Enter" });
     await act(async () => {

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoriserProfil, purgerProfil, type Profil } from "@/lib/auth/session";
 import { lireBrouillon } from "@/lib/brouillons";
-import { TEXTES_ACCUEIL, TEXTES_COMPOSITEUR, salutation } from "@/lib/messages";
+import { TEXTES_COMPOSITEUR, salutation } from "@/lib/messages";
 import { useBrouillon } from "./use-brouillon";
 import { prenomDuProfil, VueAccueil } from "./vue-accueil";
 
@@ -19,7 +19,6 @@ const PROFIL: Profil = {
 const champ = () => screen.getByRole("textbox", { name: TEXTES_COMPOSITEUR.libelle }) as HTMLTextAreaElement;
 const saisir = (v: string) => fireEvent.change(champ(), { target: { value: v } });
 const soumettre = () => fireEvent.submit(champ().closest("form")!);
-const suggestion = (i: number) => screen.getByRole("button", { name: TEXTES_ACCUEIL.suggestions[i] });
 const ancre = () => screen.getByTestId("vue-accueil").getAttribute("data-compositeur");
 
 function simulerViewport(props: { height: number; offsetTop: number; scale?: number }) {
@@ -77,41 +76,22 @@ describe("salutation", () => {
 });
 
 describe("contenu de l'Accueil", () => {
-  it("titre, sous-titre et 4 suggestions exactes, sans sous-titre de matière", () => {
+  it("titre et sous-titre exacts, aucune suggestion : le seul bouton est celui du compositeur", () => {
     render(<VueAccueil />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Que souhaitez-vous apprendre aujourd'hui ?",
     );
-    expect(
-      screen.getByText(
-        "Ragsco répond à partir des cours, TD, TP et anciens sujets disponibles. Chaque réponse cite ses sources ; une recherche web complète si les documents ne suffisent pas.",
-      ),
-    ).toBeTruthy();
-    const boutons = screen.getAllByRole("button").filter((b) => b.closest("ul"));
-    expect(boutons.map((b) => b.textContent)).toEqual([
-      "Explique-moi les bases du Machine Learning.",
-      "Quelle différence entre TCP et UDP ?",
-      "Quelle est la différence entre une API REST et GraphQL ?",
-      "Qu'est-ce que TCP et comment fiabilise-t-il la transmission ?",
-    ]);
-    expect(boutons.every((b) => b.className.includes("min-h-touch"))).toBe(true);
-    expect(screen.getByRole("list").className).toContain("grid-cols-1");
-    expect(screen.getByRole("list").className).toContain("min-[821px]:grid-cols-2");
-  });
-
-  it("un tap sur une suggestion envoie directement la question", () => {
-    const envoi = vi.fn();
-    render(<VueAccueil surEnvoyer={envoi} />);
-    fireEvent.click(suggestion(1));
-    expect(envoi).toHaveBeenCalledTimes(1);
-    expect(envoi).toHaveBeenCalledWith("Quelle différence entre TCP et UDP ?");
+    expect(screen.getByText("Posez une question sur vos cours. Ragsco cite ses sources.")).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: TEXTES_COMPOSITEUR.envoyer })]);
   });
 
   it("le compositeur est large et centré puis ancré après le premier envoi réussi", async () => {
     render(<VueAccueil />);
     expect(ancre()).toBe("centre");
     expect(screen.getByTestId("zone-compositeur").className).toContain("min-[821px]:static");
-    fireEvent.click(suggestion(0));
+    saisir("Première question");
+    soumettre();
     await waitFor(() => expect(ancre()).toBe("ancre"));
     expect(screen.getByTestId("zone-compositeur").className).not.toContain("min-[821px]:static");
   });
@@ -175,7 +155,7 @@ describe("brouillon de l'Accueil", () => {
     await waitFor(() => expect(champ().value).toBe(""));
   });
 
-  it("double envoi (double Entrée, double clic, suggestion pendant l'envoi) : un seul appel", async () => {
+  it("double envoi (double Entrée, double clic, soumission pendant l'envoi) : un seul appel", async () => {
     let finir!: () => void;
     const envoi = vi.fn(() => new Promise<void>((r) => (finir = r)));
     render(<VueAccueil surEnvoyer={envoi} />);
@@ -183,32 +163,22 @@ describe("brouillon de l'Accueil", () => {
     fireEvent.keyDown(champ(), { key: "Enter" });
     fireEvent.keyDown(champ(), { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: TEXTES_COMPOSITEUR.envoyer }));
-    fireEvent.click(suggestion(0));
-    fireEvent.click(suggestion(0));
+    soumettre();
+    soumettre();
     await act(async () => {});
     expect(envoi).toHaveBeenCalledTimes(1);
-    expect(suggestion(0).getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByRole("button", { name: TEXTES_COMPOSITEUR.envoyer }).getAttribute("aria-disabled")).toBe("true");
     await act(async () => finir());
-    expect(suggestion(0).getAttribute("aria-disabled")).toBeNull();
+    await waitFor(() => expect(champ().value).toBe(""));
   });
 
-  it("double tap sur une suggestion : un seul envoi", () => {
+  it("double clic sur le bouton d'envoi : un seul envoi", () => {
     const envoi = vi.fn(() => new Promise<void>(() => {}));
     render(<VueAccueil surEnvoyer={envoi} />);
-    fireEvent.click(suggestion(2));
-    fireEvent.click(suggestion(2));
+    saisir("Deux clics");
+    fireEvent.click(screen.getByRole("button", { name: TEXTES_COMPOSITEUR.envoyer }));
+    fireEvent.click(screen.getByRole("button", { name: TEXTES_COMPOSITEUR.envoyer }));
     expect(envoi).toHaveBeenCalledTimes(1);
-  });
-
-  it("une suggestion n'efface pas le brouillon en cours", async () => {
-    const envoi = vi.fn();
-    render(<VueAccueil surEnvoyer={envoi} />);
-    saisir("Mon brouillon");
-    fireEvent.click(suggestion(1));
-    await waitFor(() => expect(ancre()).toBe("ancre"));
-    expect(envoi).toHaveBeenCalledWith(TEXTES_ACCUEIL.suggestions[1]);
-    expect(champ().value).toBe("Mon brouillon");
-    expect(lireBrouillon()).toBe("Mon brouillon");
   });
 
   it("stockage indisponible : l'écran fonctionne sans brouillon", async () => {

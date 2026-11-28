@@ -246,6 +246,8 @@ function CorpsReponse({ envoi, actions, panne }: { envoi: EnvoiLocal; actions: R
   const attente = estEnAttente(envoi);
   const aucuneSource = envoi.fin?.issue === "AUCUNE_SOURCE_FIABLE";
   const avecEtapes = lignesEtapes(envoi.etapes).length > 0;
+  // Réponse de conversation (story 9.1) : du texte sans autre étape que l'analyse, donc aucune étape de recherche à déplier.
+  const sansRecherche = envoi.texte !== "" && envoi.etapes.every((e) => e.etape === "analyse");
   // Sources : avant `sources` (génération) les marqueurs bruts sont masqués (`null`) ; une fois la Réponse
   // terminée sans `sources` (ou en panne, ou sans source fiable), tout marqueur est retiré (`[]`).
   const termine = envoi.phase === "termine";
@@ -261,7 +263,7 @@ function CorpsReponse({ envoi, actions, panne }: { envoi: EnvoiLocal; actions: R
   return (
     <>
       {/* Étapes de recherche : lignes pendant l'attente (la dernière pulse), puis une ligne dépliable. */}
-      <EtapesRecherche etapes={envoi.etapes} enAttente={attente} />
+      {!sansRecherche && <EtapesRecherche etapes={envoi.etapes} enAttente={attente} />}
       {attente && !avecEtapes && (
         <Message role="reponse">
           <IndicateurAttente />

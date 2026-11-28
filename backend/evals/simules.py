@@ -88,8 +88,8 @@ def _tokens(texte: str) -> int:
 class _LLMSimule(FauxLLMClient):
     collecteur_usage: Callable[[str, Usage], None] | None = None
 
-    async def classer_question(self, systeme, utilisateur, valider):
-        sortie = await super().classer_question(systeme, utilisateur, valider)
+    async def classer_question(self, systeme, utilisateur, valider, **options):
+        sortie = await super().classer_question(systeme, utilisateur, valider, **options)
         if self.collecteur_usage is not None:
             self.collecteur_usage(MODELES_SIMULES["petit"], Usage(_tokens(systeme + utilisateur), 40))
         return sortie

@@ -67,7 +67,7 @@ export type PropsComposer = {
   surEnvoyer: SurEnvoyer;
   /** Erreur renvoyée par le serveur (story 3.5) : la saisie n'est jamais modifiée. */
   erreur?: ErreurCompositeur;
-  /** Un envoi est en cours ailleurs (suggestion) : le bouton est désactivé. */
+  /** Un envoi est en cours chez le parent : le bouton est désactivé. */
   envoiEnCours?: boolean;
   /** Génération en cours : le bouton Stop remplace le bouton d'envoi, sans changer de taille (story 3.13). */
   enGeneration?: boolean;
