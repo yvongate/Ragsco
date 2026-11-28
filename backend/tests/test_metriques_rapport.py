@@ -119,7 +119,14 @@ def test_recherche_indisponible_donne_le_code_2_et_jamais_un_rappel_de_zero(tmp_
 
 
 def test_jeu_reel_sans_annotation_aucune_division_par_zero(tmp_path):
-    assert main(["executer", "--sortie", str(tmp_path), "--limite", "12"]) == 0
+    # Le vrai jeu est annoté depuis le 2026-11-27 : on en prend une copie où cette annotation est défaite.
+    vrai = Path(__file__).resolve().parents[1] / "evals" / "questions.jsonl"
+    lignes = [json.loads(l) for l in vrai.read_text(encoding="utf-8").splitlines() if l.strip()]
+    nu = tmp_path / "sans_annotation.jsonl"
+    avant = {"statut_annotation": None, "decision_attendue": None, "valide_le": None, "repondable": "a_confirmer", "document_attendu": None, "pages_attendues": None}
+    lignes = [{**l, **avant} if l.get("valide_le") == "2026-11-27" else l for l in lignes]
+    nu.write_text("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in lignes), encoding="utf-8")
+    assert main(["executer", "--sortie", str(tmp_path), "--limite", "12", "--questions", str(nu)]) == 0
     rapport, dossier = rapport_de_dossier(tmp_path)
     assert rapport["metriques"]["recuperation"]["global"]["questions"] == 0
     assert rapport["metriques"]["decision"]["precision"]["taux"] is None

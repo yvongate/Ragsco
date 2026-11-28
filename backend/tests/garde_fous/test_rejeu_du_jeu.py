@@ -93,8 +93,9 @@ def test_questions_reprises_de_questions_jsonl_a_l_identique():
     for identifiant in ("Q055", "Q056", "Q057", "Q058", "Q059", "Q060", "Q044", "Q045"):
         cas = next(c for c in JEU if c["id"] == identifiant)
         assert cas["question"] == reference[identifiant], identifiant
-    # Le jeu grandit (Q061 et suivantes, 2026-11-24) : au moins les 60 questions et les 47 questions de cours d'origine.
-    assert len(QUESTIONS) >= 60 and sum(1 for q in QUESTIONS if q["comportement_attendu"] == "reponse_sourcee_cours") >= 47
+    # Le jeu grandit (Q061 et suivantes, 2026-11-24) : au moins 60 questions, dont 46 de cours depuis l'annotation du 2026-11-27
+    # (les questions que les cours ne couvrent pas, ou en partie, ne sont plus attendues « réponse sourcée »).
+    assert len(QUESTIONS) >= 60 and sum(1 for q in QUESTIONS if q["comportement_attendu"] == "reponse_sourcee_cours") >= 46
 
 
 def test_fichier_versionne_distinct_et_au_format_json_lines():

@@ -66,8 +66,9 @@ def test_le_vrai_jeu_est_accepte_sans_modification_de_contenu():
     assert [q.id for q in questions] == [f"Q{n:03d}" for n in range(1, 91)]
     assert len({q.id for q in questions}) == 90
     # Validation indépendante (2026-11-25) : 43 candidates validées (Mistral à l'aveugle + arbitrage) ; Q051 à Q054 (suivi, sans
-    # mots-clés de réécriture) restent candidates ; les 18 + 4 questions de l'utilisateur et les 21 du contrôle continu restent à confirmer.
-    assert sum(q.repondable == "a_confirmer" for q in questions) == 43
+    # mots-clés de réécriture) restent candidates. Annotation du 2026-11-27 : les 43 questions de l'utilisateur et du contrôle continu sont
+    # annotées d'après les pages des cours, plus aucune n'est à confirmer.
+    assert sum(q.repondable == "a_confirmer" for q in questions) == 0
     assert sum(q.source == "candidate_a_valider" for q in questions) == 4
     assert sum(q.source == "candidate_validee" and q.statut_annotation == "valide" for q in questions) == 43
     assert [q.id for q in questions if q.comportement_attendu == "refus_hors_cadre"] == ["Q044", "Q045", *[f"Q{n:03d}" for n in range(61, 81)]]
@@ -352,12 +353,12 @@ def test_detection_de_doublons_probables():
 def test_resume_du_vrai_jeu_avertit_de_la_couverture_sans_echouer():
     resume = resumer(charger_questions(), charger_configuration())
     # Validation indépendante du 2026-11-25 : 43 candidates validées (décision renseignée, sauf 6 attaques sans décision).
-    assert resume.total == 90 and resume.a_confirmer == 43 and resume.candidates_a_valider == 4
-    assert resume.par_statut == {"a_annoter": 47, "valide": 43}
-    assert resume.par_decision == {"(non renseignée)": 53, "aucune": 24, "cours": 7, "mixte": 2, "web": 4}
+    assert resume.total == 90 and resume.a_confirmer == 0 and resume.candidates_a_valider == 4
+    assert resume.par_statut == {"a_annoter": 4, "valide": 86}
+    assert resume.par_decision == {"(non renseignée)": 10, "aucune": 24, "cours": 42, "mixte": 6, "web": 8}
     assert resume.par_type["hors_cours"] == 25
     assert any("besoin_visuel (0)" in a for a in resume.avertissements)
-    assert any("repondable = partiel (2)" in a for a in resume.avertissements)
+    assert not any("repondable = partiel" in a for a in resume.avertissements)  # 6 questions : le minimum est atteint
     assert not any("hors cours" in a for a in resume.avertissements)
     assert any(a.startswith("doublon probable : Q026 et Q027") for a in resume.avertissements)
     assert resume.empreinte == empreinte_jeu(charger_questions())
@@ -445,5 +446,6 @@ def test_commande_echoue_sur_le_jeu_d_attaques_invalide(tmp_path, capsys):
 def test_commande_exiger_completude_echoue_sur_le_vrai_jeu(capsys):
     assert lancer("--exiger-completude") == 1
     capture = capsys.readouterr()
-    assert "repondable = a_confirmer" in capture.err and "source = candidate_a_valider" in capture.err
-    assert "Complétude : 16.1 %" in capture.out  # 2026-11-25 : 43 candidates validées
+    assert "question de cours sans document" in capture.err and "source = candidate_a_valider" in capture.err
+    assert "repondable = a_confirmer" not in capture.err
+    assert "Complétude : 92.3 %" in capture.out  # 2026-11-27 : il reste les quatre questions de suivi
