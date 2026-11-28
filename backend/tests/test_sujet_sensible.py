@@ -90,10 +90,10 @@ def test_migration_0023_sur_base_a_0022_avec_des_messages_existants(base_vierge)
         )
         colonnes_avant = c.execute("SELECT count(*) FROM information_schema.columns WHERE table_name = 'messages'").fetchone()[0]
         tables_avant = c.execute("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'").fetchone()[0]
-    assert [n[:4] for n in appliquer_migrations(base_vierge)] == ["0023", "0024", "0025", "0026", "0027"]  # 0024 (story 5.10) : purge, aucune table ; 0025 (story 6.1) : deux tables de compteurs ; 0026 (story 8.1) : droit DELETE sur profils
+    assert [n[:4] for n in appliquer_migrations(base_vierge)] == ["0023", "0024", "0025", "0026", "0027", "0028"]  # 0024 (story 5.10) : purge, aucune table ; 0025 (story 6.1) : deux tables de compteurs ; 0026 (story 8.1) : droit DELETE sur profils
     with psycopg.connect(base_vierge, autocommit=True) as c:
         assert c.execute("SELECT count(*), count(*) FILTER (WHERE sujet_sensible) FROM messages").fetchone() == (2, 0)
-        assert c.execute("SELECT count(*) FROM information_schema.columns WHERE table_name = 'messages'").fetchone()[0] == colonnes_avant + 1
+        assert c.execute("SELECT count(*) FROM information_schema.columns WHERE table_name = 'messages'").fetchone()[0] == colonnes_avant + 2  # sujet_sensible (0023) et est_enonce (0028)
         assert c.execute("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'").fetchone()[0] == tables_avant + 2  # compteurs_agreges, compteurs_profil
 
 
