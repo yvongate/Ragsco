@@ -89,6 +89,7 @@ def test_migration_0002_sur_base_peuplee(base_vierge):
         "0026_suppression_compte.sql",
         "0027_metadonnees_documents.sql",
         "0028_enonce_exercice.sql",
+        "0029_demande_quiz.sql",
     ]
     assert lire(base_vierge, "SELECT DISTINCT role FROM profils") == [("etudiant",)]
     with psycopg.connect(base_vierge, autocommit=True) as c:

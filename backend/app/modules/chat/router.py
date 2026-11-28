@@ -74,7 +74,7 @@ async def envoyer_question(
         async with connexion.transaction():
             await sessions_service.reclasser_generations_expirees(connexion, profil["id"], identifiant, delai)
     rejeu = None
-    etat_enonce = None
+    etat_enonce = etat_quiz = None
     async with pool.connection() as connexion:
         async with connexion.transaction():
             examen = await sessions_service.examiner_envoi(
@@ -90,6 +90,10 @@ async def envoyer_question(
                     etat_enonce = await sessions_service.etat_enonce(
                         connexion, profil["id"], identifiant, examen.question_id
                     )
+                if reglages.quiz_actif:  # story 9.6 : jamais lu sinon (colonne de la migration 0029)
+                    etat_quiz = await sessions_service.etat_quiz(
+                        connexion, profil["id"], identifiant, examen.question_id
+                    )
     if rejeu is not None:
         return service.flux_de_rejeu(rejeu)
     await service.controler_debit(pool, reglages, profil["id"])  # story 5.2 : AVANT la classification et tout appel de modèle
@@ -102,6 +106,7 @@ async def envoyer_question(
         appliquer_refus=examen.genre == "nouveau",  # une relance reprend une question déjà acceptée
         pii_confirmee=corps.pii_confirmee,  # story 5.4 : avertissement vu, jamais conservé
         etat_enonce=etat_enonce,
+        etat_quiz=etat_quiz,
     )
     try:
         async with pool.connection() as connexion:
@@ -111,6 +116,7 @@ async def envoyer_question(
                     reglages.flux_simultanes_max,
                     reglages.longueur_max_question,
                     est_enonce=analyse.intention == "exercice",
+                    est_quiz=analyse.intention == "quiz",
                 )
                 rejeu = envoi.rejeu  # un envoi identique simultané a abouti entre-temps : même rejeu
     except sessions_service.FluxSimultanesAtteints:  # contrôle atomique (verrou du compte) : rien n'a été écrit
@@ -130,6 +136,7 @@ async def envoyer_question(
         propre_a_la_classe=analyse.propre_a_la_classe,
         besoin_web=analyse.besoin_web,
         enonce=analyse.enonce,
+        quiz=analyse.quiz,
     )
     return _ouvrir_flux(request, demande)
 
@@ -205,9 +212,13 @@ async def regenerer_reponse(
             preparation = await sessions_service.preparer_regeneration(
                 connexion, profil["id"], identifiant, message, reglages.contexte_messages_nombre
             )
-            etat_enonce = None
+            etat_enonce = etat_quiz = None
             if reglages.exercice_actif:  # story 9.4 : énoncé en cours jusqu'à la question régénérée
                 etat_enonce = await sessions_service.etat_enonce(
+                    connexion, profil["id"], identifiant, preparation.question_id
+                )
+            if reglages.quiz_actif:  # story 9.6 : quiz en cours jusqu'à la question régénérée
+                etat_quiz = await sessions_service.etat_quiz(
                     connexion, profil["id"], identifiant, preparation.question_id
                 )
     # Story 9.4, exercice éteint après coup : une longue question serait tronquée et pourrait remplacer une bonne réponse.
@@ -224,6 +235,7 @@ async def regenerer_reponse(
         preparation.contexte,
         appliquer_refus=False,
         etat_enonce=etat_enonce,
+        etat_quiz=etat_quiz,
     )
     delai = reglages.generation_orpheline_secondes
     try:
@@ -247,5 +259,6 @@ async def regenerer_reponse(
         propre_a_la_classe=analyse.propre_a_la_classe,
         besoin_web=analyse.besoin_web,
         enonce=analyse.enonce,
+        quiz=analyse.quiz,
     )
     return _ouvrir_flux(request, demande)

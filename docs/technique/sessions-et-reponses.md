@@ -183,9 +183,9 @@ Réponse refusée est écrite `retiree` vide puis ce même code est émis) ; éc
 
 ## Socle de l'agent (story 9.5)
 
-- `app/modules/chat/agent.py` : boucle en Python, sans framework. **Pas encore branchée** à la conversation, au contrat HTTP ni à
-  l'interface (story 9.6) : `TUTEUR_AGENT` (éteint par défaut) allumé ne change rien pour l'instant ; éteint, la boucle ne fournit aucun
-  outil au modèle. Aucune migration, aucun schéma ni empreinte d'évaluation changés.
+- `app/modules/chat/agent.py` : boucle en Python, sans framework, branchée à la conversation pour le quiz et sa correction seulement
+  (story 9.6, section suivante). `TUTEUR_AGENT` (éteint par défaut) allumé seul ne change rien ; éteint, la boucle ne fournit aucun outil
+  au modèle.
 - Port `LLMClient.appeler_avec_outils(messages, outils, max_tokens)` : appel **non diffusé** du modèle principal (`/chat/completions` avec
   `tools`, absent quand aucun outil n'est déclaré ; `outils_interdits` ajoute `tool_choice: "none"`), un seul essai, consommation signalée, crédit épuisé et refus typés comme ailleurs.
   Réponse lue strictement : un seul choix, `finish_reason` `stop` (sans demande d'outil) ou `tool_calls` (avec) ; `length` est une réponse
@@ -207,17 +207,54 @@ Réponse refusée est écrite `retiree` vide puis ce même code est émis) ; éc
   Un texte accompagnant une demande d'outils est ignoré ; aucun texte n'est diffusé. Une annulation (arrêt demandé) se propage toujours.
 - Étapes : le rappel `etape` reçoit chaque appel du modèle et chaque outil (nom) ; le traceur reçoit `agent_etapes`, la liste cumulée.
   Aucun texte de question, de passage, de réponse ni d'argument dans les journaux.
-- Prompt `agent_v1` (canari, contenu non fiable). **Au branchement (story 9.6)** : ajouter `pipeline.empreintes_agent()` aux contrôles de
-  sortie (canari et fragments, exemples entre guillemets exclus), appliquer ces contrôles au texte avant tout affichage, et tenir compte
-  de ce que plusieurs recherches peuvent servir plus de 5 passages (jusqu'à 20) alors que `sessions.service` n'enregistre que des Sources de
-  cours numérotées de 1 à 5 (`NOMBRE_MAX_SOURCES`).
-- Autres limites à traiter au branchement (story 9.6) : un long message et l'énoncé d'un exercice ne sont pas transmis à l'agent (la
-  demande est coupée à 2 000 caractères) ; l'agent ne rend ni les pages des passages écartés (nécessaires pour ne pas les joindre en
-  image) ni la décision `cours` / `mixte` ; la borne de jetons est la borne ordinaire (`GENERATION_MAX_TOKENS`), pas celle de l'exercice ;
-  les appels de l'agent partagent le pool HTTP de la génération en flux.
+- Prompt `agent_v1` (canari, contenu non fiable) : prompt par défaut de la boucle ; la voie du quiz fournit les siens.
 - À vérifier sur le réel avec OpenRouter (story 9.7) : `tool_choice: "none"` avec un échange d'outils dans les messages ; `strict: true`
   et les appels parallèles ; les valeurs de `finish_reason` (`stop` accompagné de demandes d'outils est refusé) ; `max_tokens` ; les
   données de raisonnement à renvoyer d'un tour à l'autre (aucune ne l'est aujourd'hui).
+
+## Quiz et correction (story 9.6)
+
+- Actif seulement si `TUTEUR_AGENT`, `TUTEUR_COMPLEMENT` et `TUTEUR_EXERCICE` sont allumés (tous éteints par défaut). Inactif : prompts,
+  schémas, requêtes SQL, contrat et empreintes d'évaluation sont ceux d'avant ; la colonne `messages.est_quiz` n'est ni lue ni écrite (le
+  code fonctionne sans la migration `0029`). `/api/v1/me` et le compositeur sont inchangés.
+- Classement `classification_question_v7` (v6 conservée) : intentions `quiz` et `reponse_quiz`. Le début du quiz en cours (2 000
+  caractères) arrive dans un bloc non fiable. Les refus et la confirmation de données personnelles gardent la priorité ; les deux
+  intentions gardent la limite de 2 000 caractères.
+- Quiz en cours : la réponse `ok` non masquée, de décision `cours`, au dernier message `est_quiz` de la Session jusqu'à la question traitée
+  (`sessions.service.etat_quiz`). Dernier quiz sans une telle réponse (panne, retrait, arrêt, aveu, phrase fixe) : aucun quiz en cours,
+  jamais un quiz plus ancien. La règle d'intention est `chat.quiz.resoudre_intention` (service et rejeux) : `reponse_quiz` sans quiz en cours
+  vaut `question` ; un message marqué reste `quiz` (relance, régénération) ; une relance ou une régénération ne crée jamais de demande de
+  quiz (un classement `quiz` y vaut `reponse_quiz`).
+- Voie `chat.voie_agent` : seul outil `chercher_cours`, 5 passages au plus numérotés de 1 à 5, prompts `agent_quiz_v1` ou
+  `agent_correction_v1`. Le résultat qui remplit la limite le dit ; ensuite aucun outil n'est exécuté (ni embedding ni notation) et aucun
+  n'est utilisable à l'appel suivant. La voie exige `AGENT_APPELS_MAX` de 2 au moins (sinon démarrage refusé). Sans notion dans la demande
+  ni dans la conversation, le prompt fait chercher les principales notions des cours, sans demander d'abord le sujet.
+- Quiz d'une question à la fois : seule la réponse à une demande de quiz devient le quiz en cours ; « question suivante » est donc classé
+  `quiz`. Le prompt écrit une seule question, numérotée à la suite de celles que montre la conversation, et invite à écrire
+  « question suivante » (la correction aussi).
+- Correction : chaque réponse doit citer au moins un passage pour passer le contrôle des Sources. Le prompt ne demande donc jamais de
+  précision seule : des réponses sans numéros sont lues dans l'ordre des questions encore sans réponse (dit en une phrase), et une réponse
+  que les passages ne permettent pas de juger est signalée avec le passage le plus proche, cité.
+- À la correction, le quiz en cours (12 000 caractères au plus, sans ses anciens numéros) est fourni dans un bloc non fiable, en plus de
+  la demande. Aucun web, aucune image, aucun score enregistré.
+- Événements existants seulement : `etape` `analyse`, `etape` `recherche` à chaque exécution de l'outil, `etape` `generation` (décision
+  `cours`), `etape` `verification`, puis UN `jeton` portant la réponse entière, `sources` et `fin`. Aucun texte n'est diffusé avant les
+  contrôles (ceux d'une réponse sans complément, `empreintes_agent()` et `empreintes_quiz()` comprises, exemples cités exclus), sans
+  reprise. L'interface les affiche sans changement : une ligne par recherche, la ligne « Vérification de la réponse », puis la réponse (ou
+  le bandeau de retrait) ; « Arrêter » reste disponible pendant toute la demande.
+- Issues : aucun passage servi (ou aucun Document interrogeable, sans appel de modèle) : aveu `web` / `AUCUNE_SOURCE_FIABLE`, la phrase du
+  modèle n'est pas montrée ; plafond d'appels ou `AGENT_DELAI_MAX_SECONDES` : la phrase fixe est la réponse (`ok`, décision nulle, sans
+  Source) ; panne : `erreur` (`RECHERCHE_INDISPONIBLE`, `IA_CREDIT_EPUISE` ou `FOURNISSEUR_IA_INDISPONIBLE`) ; arrêt : la boucle est
+  annulée et attendue, réponse `interrompue` sans texte. Le délai de la génération (`GENERATION_DELAI_MAX_SECONDES`) couvre le tout.
+- Évaluation : configuration (donc empreinte) enrichie seulement actif ; les rejeux transmettent le quiz en cours (`quiz` d'un cas), et
+  une demande de quiz le remplace quelle que soit son issue (`ResultatRejeu.demande_de_quiz`).
+- Les contrôles de sortie s'exécutent après `AGENT_DELAI_MAX_SECONDES` : la marge sous `GENERATION_DELAI_MAX_SECONDES` doit les couvrir.
+- À mesurer à la story 9.7 : le contrôle du fondement (`fondement_v4`) juge des questions et des corrections, ce pour quoi il n'a pas été
+  écrit (retraits à tort possibles), et ne reçoit des réponses de l'étudiant que la question de recherche ; des réponses très courtes
+  pourraient être classées `hors_cadre` ; la borne de sortie est `GENERATION_MAX_TOKENS` (un long quiz demandé serait une panne).
+- Aussi à mesurer à la story 9.7 : la vérification des faits sur des quiz à choix multiples dont les propositions fausses le sont
+  volontairement ; une coupure à `GENERATION_MAX_TOKENS` signalée comme une panne du fournisseur ; la correction d'un quiz sur deux sujets
+  avec la limite de 5 passages ; une régénération qui finit sur la phrase de plafond ou de délai remplace un bon quiz.
 
 ## Notation des passages et décision cours / mixte / web (story 3.7, volet backend)
 

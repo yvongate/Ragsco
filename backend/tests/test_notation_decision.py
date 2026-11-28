@@ -992,7 +992,7 @@ def test_finaliser_message_valide_decision_et_issue(base_migree):
 
 def test_migration_0012_colonnes_contraintes_trigger_et_droits(base_migree):
     dsn, dsn_app = base_migree
-    assert lire(dsn, "SELECT version FROM schema_migrations ORDER BY 1")[-15:] == [("0014",), ("0015",), ("0016",), ("0017",), ("0018",), ("0019",), ("0020",), ("0021",), ("0022",), ("0023",), ("0024",), ("0025",), ("0026",), ("0027",), ("0028",)]
+    assert lire(dsn, "SELECT version FROM schema_migrations ORDER BY 1")[-16:] == [("0014",), ("0015",), ("0016",), ("0017",), ("0018",), ("0019",), ("0020",), ("0021",), ("0022",), ("0023",), ("0024",), ("0025",), ("0026",), ("0027",), ("0028",), ("0029",)]
     colonnes = lire(
         dsn,
         "SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns "
@@ -1250,7 +1250,7 @@ def test_migration_0012_sur_base_a_0011_avec_messages_preexistants(base_vierge, 
                 (session, statut, question),
             )
         avant = c.execute("SELECT id, role, contenu, statut FROM messages ORDER BY id").fetchall()
-    assert [n[:4] for n in appliquer_migrations(base_vierge)] == ["0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028"]
+    assert [n[:4] for n in appliquer_migrations(base_vierge)] == ["0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028", "0029"]
     with psycopg.connect(base_vierge, autocommit=True) as c:
         apres = c.execute("SELECT id, role, contenu, statut, decision, issue FROM messages ORDER BY id").fetchall()
         assert [ligne[:4] for ligne in apres] == avant  # rien n'a changé

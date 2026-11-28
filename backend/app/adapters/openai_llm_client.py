@@ -58,6 +58,7 @@ from app.prompts import (
     classification_question_v4,
     classification_question_v5,
     classification_question_v6,
+    classification_question_v7,
     classification_v1,
     fondement_v1,
     metadonnees_document_v1,
@@ -201,6 +202,7 @@ class OpenAILLMClient:
         avec_intention: bool = False,
         avec_complement: bool = False,
         avec_exercice: bool = False,
+        avec_quiz: bool = False,
     ) -> Classification:
         messages = [{"role": "system", "content": systeme}, {"role": "user", "content": utilisateur}]
         prompt = classification_question_v4 if avec_intention else classification_question_v3
@@ -208,6 +210,8 @@ class OpenAILLMClient:
             prompt = classification_question_v5
         if avec_exercice:
             prompt = classification_question_v6
+        if avec_quiz:
+            prompt = classification_question_v7
         return await self._completer(
             self._modele_petit,
             messages,
@@ -215,7 +219,8 @@ class OpenAILLMClient:
             prompt.SCHEMA_SORTIE,
             self._delai_petit,
             lambda brut: lire_classification(
-                brut, valider, avec_intention=avec_intention, avec_complement=avec_complement, avec_exercice=avec_exercice
+                brut, valider, avec_intention=avec_intention, avec_complement=avec_complement, avec_exercice=avec_exercice,
+                avec_quiz=avec_quiz,
             ),
         )
 

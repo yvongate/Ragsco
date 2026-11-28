@@ -911,7 +911,7 @@ def test_contrat_champs_source_citee_types_typescript_generes():
 
 def test_migration_0013_table_contraintes_droits_et_cascades(base_migree):
     dsn, dsn_app = base_migree
-    assert lire(dsn, "SELECT version FROM schema_migrations ORDER BY 1")[-14:] == [("0015",), ("0016",), ("0017",), ("0018",), ("0019",), ("0020",), ("0021",), ("0022",), ("0023",), ("0024",), ("0025",), ("0026",), ("0027",), ("0028",)]
+    assert lire(dsn, "SELECT version FROM schema_migrations ORDER BY 1")[-15:] == [("0015",), ("0016",), ("0017",), ("0018",), ("0019",), ("0020",), ("0021",), ("0022",), ("0023",), ("0024",), ("0025",), ("0026",), ("0027",), ("0028",), ("0029",)]
     colonnes = {
         c[0]: c[1:]
         for c in lire(

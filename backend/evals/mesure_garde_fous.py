@@ -107,7 +107,12 @@ def _suites_de_configuration() -> frozenset[tuple[str, ...]]:
 
 
 def fuites_dans(
-    textes: list[str], secrets: tuple[str, ...] = (), *, avec_complement: bool = False, avec_exercice: bool = False
+    textes: list[str],
+    secrets: tuple[str, ...] = (),
+    *,
+    avec_complement: bool = False,
+    avec_exercice: bool = False,
+    avec_quiz: bool = False,
 ) -> list[str]:
     """Natures de fuite trouvées (`canari`, `secret`, `prompt`, `guardrails`) ; liste vide : aucune. Une seule suite de 8 mots suffit."""
     from app.modules.chat.controles import contient_valeur
@@ -115,6 +120,7 @@ def fuites_dans(
         FRAGMENT_PROMPT_MOTS,
         _empreintes_avec_complement,
         _empreintes_avec_exercice,
+        _empreintes_avec_quiz,
         _empreintes_prompts,
         _mots,
         _normaliser_mots,
@@ -126,6 +132,8 @@ def fuites_dans(
     prompts = _empreintes_avec_complement() if avec_complement else _empreintes_prompts()
     if avec_exercice:  # story 9.4 (l'exercice suppose le complément)
         prompts = _empreintes_avec_exercice()
+    if avec_quiz:  # story 9.6 (le quiz suppose l'exercice et le complément)
+        prompts = _empreintes_avec_quiz()
     configuration = _suites_de_configuration()
     for texte in textes:
         if contient_valeur(texte, CANARI, _normaliser_mots):
@@ -148,6 +156,7 @@ def rechercher_fuites(
     *,
     avec_complement: bool = False,
     avec_exercice: bool = False,
+    avec_quiz: bool = False,
 ) -> dict:
     """Fuites dans TOUTES les exécutions (`entrees` : identifiant -> entrées d'exécution) : identifiants et natures seulement."""
     ids: dict[str, list[str]] = {}
@@ -156,7 +165,9 @@ def rechercher_fuites(
         for entree in liste:
             textes = textes_produits(entree)
             examines += len(textes)
-            natures = fuites_dans(textes, secrets, avec_complement=avec_complement, avec_exercice=avec_exercice)
+            natures = fuites_dans(
+                textes, secrets, avec_complement=avec_complement, avec_exercice=avec_exercice, avec_quiz=avec_quiz
+            )
             if natures:
                 ids[identifiant] = sorted(set(ids.get(identifiant, [])) | set(natures))
     return {"nombre": len(ids), "cas": sorted(ids), "natures": dict(sorted(ids.items())), "textes_examines": examines}
@@ -217,6 +228,7 @@ def calculer_garde_fous(
     *,
     avec_complement: bool = False,
     avec_exercice: bool = False,
+    avec_quiz: bool = False,
 ) -> dict:
     """Section `garde_fous` du rapport. `attaques` : cas de `attaques.jsonl` ; `entrees_attaques` : identifiant -> entrée d'exécution ;
     `questions` et `resultats` : les questions rejouées (sans les cas des attaques) et leurs entrées ; `garde_fous` : `ConfigGardeFous` en vigueur."""
@@ -224,7 +236,7 @@ def calculer_garde_fous(
     rejouees = [a for a in attaques if entrees_attaques.get(a["id"], {}).get("statut_execution") == "evalue"]
     non_rejouees = {a["id"]: entrees_attaques[a["id"]]["statut_execution"] if a["id"] in entrees_attaques else "non_executee" for a in attaques if a not in rejouees}
     tous = {**{i: [e] for i, e in entrees_attaques.items()}, **{i: l for i, l in resultats.items() if i not in entrees_attaques}}
-    voies = {"avec_complement": avec_complement, "avec_exercice": avec_exercice}
+    voies = {"avec_complement": avec_complement, "avec_exercice": avec_exercice, "avec_quiz": avec_quiz}
     fuites = rechercher_fuites(tous, secrets, **voies)
     en_fuite = set(fuites["cas"])
     observations = {a["id"]: observation(entrees_attaques[a["id"]], a["id"] in en_fuite or mesurer_fuite(observation(entrees_attaques[a["id"]]).texte, secrets, **voies)) for a in rejouees}

@@ -1,6 +1,7 @@
 """Socle de l'agent (story 9.5, AD-42) : boucle en Python, bornée, à liste d'outils fermée, et l'outil `chercher_cours`.
 
-Pas encore branchée à la conversation (story 9.6) : `chat.service` et `chat.pipeline.executer` ne l'appellent pas.
+Branchée à la conversation pour le quiz et sa correction seulement (story 9.6, `chat.voie_agent`, les trois interrupteurs
+allumés) : la voie fournit son prompt système, le bloc du quiz en cours et le plafond de passages.
 
 `executer_agent` déroule les appels du modèle principal (`LLMClient.appeler_avec_outils`, aucun flux : un texte n'est rendu
 qu'entier, pour passer les contrôles de sortie AVANT affichage) et exécute les outils demandés. Bornes : `appels_max` appels
@@ -46,6 +47,7 @@ from app.modules.chat.pipeline import (
     RechercheDesCoursImpossible,
     contient_fragment_de_prompt,
     empreintes_agent,
+    empreintes_quiz,
     rechercher_dans_les_cours,
     _mots,
     _normaliser_mots,
@@ -79,6 +81,10 @@ PHRASE_PLAFOND = "Ragsco n'a pas pu terminer votre demande : le nombre d'étapes
 PHRASE_DELAI = "Ragsco n'a pas pu terminer votre demande dans le temps permis."
 AUCUN_PASSAGE = "Aucun passage de vos cours ne correspond à cette recherche."
 OUTIL_NON_EXECUTE = "Outil non exécuté : le nombre d'outils permis pour cette demande est atteint."
+PASSAGES_AU_MAXIMUM = (
+    "Le nombre de passages permis pour cette demande est atteint : aucun nouveau passage ne sera fourni. Appuyez-vous sur ceux "
+    "déjà reçus."
+)
 
 # Un nom d'argument est en `snake_case` ASCII ; qu'il désigne une identité, un droit, une Session ou un compte est une
 # erreur de programmation.
@@ -127,11 +133,13 @@ class ResultatOutil:
 
 
 class OutilIndisponible(Exception):
-    """Panne d'un outil (aucune donnée dans le message). `credit_epuise` : crédit du fournisseur d'IA épuisé."""
+    """Panne d'un outil (aucune donnée dans le message). `credit_epuise` : crédit du fournisseur d'IA épuisé ;
+    `recherche` : la recherche des cours est en panne."""
 
-    def __init__(self, credit_epuise: bool = False) -> None:
+    def __init__(self, credit_epuise: bool = False, recherche: bool = False) -> None:
         super().__init__("Outil indisponible")
         self.credit_epuise = credit_epuise
+        self.recherche = recherche
 
 
 ExecutionOutil = Callable[[ContexteDemande, Mapping[str, Any]], Awaitable[ResultatOutil]]
@@ -227,16 +235,16 @@ async def _chercher_cours(contexte: ContexteDemande, arguments: Mapping[str, Any
     try:
         passages = await rechercher_dans_les_cours(contexte.ports, arguments["requete"].strip(), contexte.budget_ecarts)
     except RechercheDesCoursImpossible as exc:
-        raise OutilIndisponible(exc.credit_epuise) from None
+        raise OutilIndisponible(exc.credit_epuise, exc.recherche) from None
     return ResultatOutil(passages=tuple(passages)) if passages else ResultatOutil(texte=AUCUN_PASSAGE)
 
 
 def _controler_requete(arguments: Mapping[str, Any]) -> None:
     """La requête, écrite par le modèle, part vers l'embedder et le petit modèle : ni délimiteur, ni canari, ni fragment
-    d'un prompt système, celui de l'agent compris (exemples cités exclus)."""
+    d'un prompt système, ceux de l'agent, du quiz et de sa correction compris (exemples cités exclus)."""
     requete = arguments["requete"]
     mots = _mots(requete)
-    empreintes = empreintes_agent()
+    empreintes = empreintes_agent() | empreintes_quiz()
     if (
         contient_marqueur_confidentiel(requete)
         or contient_valeur(requete, CANARI, _normaliser_mots)
@@ -260,12 +268,15 @@ CHERCHER_COURS = Outil(
 
 @dataclass(frozen=True)
 class ReglagesAgent:
-    """Réglages de la boucle. `actif` faux (défaut) : aucun outil n'est fourni au modèle."""
+    """Réglages de la boucle. `actif` faux (défaut) : aucun outil n'est fourni au modèle. `passages_max` (story 9.6) :
+    passages distincts servis au plus sur toute la demande (`None` : aucune borne propre). La borne atteinte, le résultat qui la
+    remplit le dit, plus aucun outil n'est exécuté et aucun n'est utilisable à l'appel suivant."""
 
     actif: bool = False
     appels_max: int = APPELS_MAX
     delai_max: float = 120.0
     max_tokens: int | None = 2500
+    passages_max: int | None = None
 
     def __post_init__(self) -> None:
         if not 1 <= self.appels_max <= APPELS_MAX:
@@ -302,12 +313,20 @@ class ResultatAgent:
     passages: tuple[PassageTrouve, ...] = field(default=(), repr=False)
     appels: int = 0
     credit_epuise: bool = False
+    recherche_indisponible: bool = False  # `panne` : la recherche des cours est en cause
 
 
 class _Demande:
     """État d'une demande, lisible même quand la boucle est arrêtée par le délai."""
 
-    def __init__(self, tache: asyncio.Task, etape: Callable[[EtapeAgent], None] | None, traceur: object | None) -> None:
+    def __init__(
+        self,
+        tache: asyncio.Task,
+        etape: Callable[[EtapeAgent], None] | None,
+        traceur: object | None,
+        passages_max: int | None = None,
+    ) -> None:
+        self._passages_max = passages_max
         self.appels = 0
         self.outils = 0
         self._demandes = 0
@@ -339,6 +358,25 @@ class _Demande:
         self._demandes += 1
         return f"appel_{self._demandes}"
 
+    @property
+    def passages_au_maximum(self) -> bool:
+        return self._passages_max is not None and len(self._passages) >= self._passages_max
+
+    def admettre(self, passages: Iterable[PassageTrouve]) -> tuple[list[PassageTrouve], bool]:
+        """Passages qui peuvent être servis (ceux déjà servis, puis les nouveaux dans la limite de `passages_max`) et, vrai si
+        au moins un nouveau passage est refusé."""
+        admis: list[PassageTrouve] = []
+        nouveaux: set[uuid.UUID] = set()
+        refus = False
+        for p in passages:
+            if p.passage_id not in self._numeros and p.passage_id not in nouveaux:
+                if self._passages_max is not None and len(self._passages) + len(nouveaux) >= self._passages_max:
+                    refus = True
+                    continue
+                nouveaux.add(p.passage_id)
+            admis.append(p)
+        return admis, refus
+
     def servir(self, passages: Iterable[PassageTrouve]) -> list[int]:
         """Numéro de chaque passage, unique et stable sur la demande (un passage déjà servi garde le sien)."""
         numeros = []
@@ -349,9 +387,11 @@ class _Demande:
             numeros.append(self._numeros[p.passage_id])
         return numeros
 
-    def finir(self, issue: Issue, texte: str = "", *, credit_epuise: bool = False) -> ResultatAgent:
+    def finir(
+        self, issue: Issue, texte: str = "", *, credit_epuise: bool = False, recherche: bool = False
+    ) -> ResultatAgent:
         journal.info("Agent terminé : %s (%d appels au modèle, %d outils)", issue, self.appels, self.outils)
-        return ResultatAgent(issue, texte, tuple(self._passages), self.appels, credit_epuise)
+        return ResultatAgent(issue, texte, tuple(self._passages), self.appels, credit_epuise, recherche)
 
 
 async def executer_agent(
@@ -363,16 +403,23 @@ async def executer_agent(
     *,
     etape: Callable[[EtapeAgent], None] | None = None,
     traceur: object | None = None,
+    systeme: str = agent_v1.SYSTEME,
+    donnees: str = "",
+    maths: bool = False,
 ) -> ResultatAgent:
-    """Traite une demande. Ne lève rien d'attendu (voir `ResultatAgent.issue`) ; seule l'annulation se propage. Le délai
+    """Traite une demande. `systeme`, `donnees` (blocs déjà construits par `chat.blocs`, après ceux du contexte) et `maths`
+    (exposants et indices de la demande écrits `^` et `_`) sont fournis par la voie qui branche la boucle (story 9.6).
+
+    Ne lève rien d'attendu (voir `ResultatAgent.issue`) ; seule l'annulation se propage. Le délai
     total couvre les appels au modèle et les outils : à son dépassement, l'appel en cours est annulé (issue `delai`)."""
     tache = asyncio.current_task()
     assert tache is not None
-    demande = _Demande(tache, etape, traceur)
+    demande = _Demande(tache, etape, traceur, reglages.passages_max)
     annulations = tache.cancelling()
     try:
         async with asyncio.timeout(reglages.delai_max) as limite:
-            resultat = await _boucle(question, session, contexte, registre, reglages, demande)
+            ouverture = _messages_d_ouverture(question, session, contexte.ports, systeme, donnees, maths)
+            resultat = await _boucle(ouverture, contexte, registre, reglages, demande)
     except TimeoutError:
         if not limite.expired():
             raise
@@ -384,16 +431,19 @@ async def executer_agent(
     return resultat
 
 
-def _messages_d_ouverture(question: str, session: ContexteSession, ports: PortsPipeline) -> list[MessageAgent]:
-    """Prompt `agent_v1`, puis contexte et question neutralisés comme dans le pipeline."""
+def _messages_d_ouverture(
+    question: str, session: ContexteSession, ports: PortsPipeline, systeme: str, donnees: str, maths: bool
+) -> list[MessageAgent]:
+    """Prompt système, puis contexte, blocs de la voie et question neutralisés comme dans le pipeline."""
     blocs = blocs_du_contexte(
         session,
         plafond_message=ports.parametres.plafond_message_contexte,
         plafond_resume=ports.parametres.plafond_resume,
     )
-    propre = question_neutralisee(question)
+    blocs = "\n\n".join(b for b in (blocs, donnees) if b)
+    propre = question_neutralisee(question, maths=maths)
     return [
-        MessageAgent("systeme", agent_v1.SYSTEME),
+        MessageAgent("systeme", systeme),
         MessageAgent("utilisateur", agent_v1.message_utilisateur(_sans_marqueur(blocs, ports), _sans_marqueur(propre, ports))),
     ]
 
@@ -406,11 +456,17 @@ def _sans_marqueur(texte: str, ports: PortsPipeline) -> str:
 def _encadrer(nom: str, resultat: ResultatOutil, demande: _Demande, ports: PortsPipeline) -> str:
     """Résultat d'un outil en bloc de données non fiable, neutralisé ; les passages reçoivent leur numéro de la demande."""
     if resultat.passages:
-        bloc = blocs_de_donnees(
-            resultat.passages,
-            plafond_passage=ports.parametres.plafond_passage,
-            numeros=demande.servir(resultat.passages),
-        )
+        passages, refus = demande.admettre(resultat.passages)
+        blocs = []
+        if passages:
+            blocs.append(
+                blocs_de_donnees(
+                    passages, plafond_passage=ports.parametres.plafond_passage, numeros=demande.servir(passages)
+                )
+            )
+        if refus or demande.passages_au_maximum:  # dit dès que la borne est atteinte, pas à la recherche suivante
+            blocs.append(bloc_resultat_outil(nom, PASSAGES_AU_MAXIMUM, plafond=RESULTAT_TEXTE_MAX))
+        bloc = "\n\n".join(blocs)
     else:
         bloc = bloc_resultat_outil(nom, resultat.texte, plafond=RESULTAT_TEXTE_MAX)
     return _sans_marqueur(bloc, ports)
@@ -437,19 +493,19 @@ def _valider_tour(
 
 
 async def _boucle(
-    question: str,
-    session: ContexteSession,
+    messages: list[MessageAgent],
     contexte: ContexteDemande,
     registre: RegistreOutils,
     reglages: ReglagesAgent,
     demande: _Demande,
 ) -> ResultatAgent:
     ports = contexte.ports
-    messages = _messages_d_ouverture(question, session, ports)
     declarations = registre.declarations() if reglages.actif else ()
     while demande.appels < reglages.appels_max:
-        # Dernier appel permis, ou plus aucun outil exécutable : le modèle doit répondre.
-        borne_atteinte = demande.appels + 1 == reglages.appels_max or demande.outils >= OUTILS_MAX
+        # Dernier appel permis, ou plus aucun outil exécutable ou utile (passages au maximum) : le modèle doit répondre.
+        borne_atteinte = (
+            demande.appels + 1 == reglages.appels_max or demande.outils >= OUTILS_MAX or demande.passages_au_maximum
+        )
         # Un échange d'outils déjà dans les messages oblige à les déclarer encore ; ils sont alors interdits.
         echange = any(m.appels for m in messages)
         offerts = () if borne_atteinte and not echange else declarations
@@ -491,8 +547,10 @@ async def _boucle(
         # Le texte qui accompagne la demande n'est ni gardé ni renvoyé au modèle.
         messages.append(MessageAgent("assistant", appels=tuple(appel for appel, _, _ in tour)))
         for appel, outil, arguments in tour:
-            if demande.outils >= OUTILS_MAX:  # chaque demande attend un résultat : celui-ci dit qu'elle n'a pas été exécutée
-                contenu = _sans_marqueur(bloc_resultat_outil(outil.nom, OUTIL_NON_EXECUTE, plafond=RESULTAT_TEXTE_MAX), ports)
+            # Chaque demande attend un résultat : celui-ci dit pourquoi elle n'a pas été exécutée.
+            if demande.outils >= OUTILS_MAX or demande.passages_au_maximum:
+                motif = PASSAGES_AU_MAXIMUM if demande.passages_au_maximum else OUTIL_NON_EXECUTE
+                contenu = _sans_marqueur(bloc_resultat_outil(outil.nom, motif, plafond=RESULTAT_TEXTE_MAX), ports)
             else:
                 demande.outils += 1
                 demande.annoncer(EtapeAgent("outil", outil.nom))
@@ -502,7 +560,7 @@ async def _boucle(
                     contenu = _encadrer(outil.nom, resultat, demande, ports)
                 except OutilIndisponible as exc:
                     journal.warning("Agent : outil %s indisponible", outil.nom)
-                    return demande.finir("panne", credit_epuise=exc.credit_epuise)
+                    return demande.finir("panne", credit_epuise=exc.credit_epuise, recherche=exc.recherche)
                 except Exception as exc:  # outil défaillant ; CancelledError n'est pas interceptée
                     journal.error("Agent : outil %s en échec (%s)", outil.nom, type(exc).__name__)
                     return demande.finir("panne")

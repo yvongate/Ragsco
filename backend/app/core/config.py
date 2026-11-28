@@ -248,6 +248,12 @@ class Settings(BaseSettings):
         return self.tuteur_complement and self.tuteur_exercice
 
     @property
+    def quiz_actif(self) -> bool:
+        """Les trois interrupteurs (`TUTEUR_AGENT`, `TUTEUR_COMPLEMENT`, `TUTEUR_EXERCICE`) sont allumés : la voie du quiz existe
+        (story 9.6)."""
+        return self.tuteur_agent and self.exercice_actif
+
+    @property
     def longueur_max_question(self) -> int:
         """Longueur maximale d'un message, avant le classement (exposée par `/api/v1/me`)."""
         return 12000 if self.exercice_actif else 2000
@@ -329,6 +335,8 @@ class Settings(BaseSettings):
         # Story 9.5 : agent allumé, son délai total reste sous celui d'une génération. Éteint : aucun refus de plus.
         if self.tuteur_agent and self.agent_delai_max_secondes >= self.generation_delai_max_secondes:
             raise ValueError("AGENT_DELAI_MAX_SECONDES doit être inférieur à GENERATION_DELAI_MAX_SECONDES")
+        if self.quiz_actif and self.agent_appels_max < 2:  # un seul appel : aucun outil proposé, aucun quiz ne peut aboutir
+            raise ValueError("AGENT_APPELS_MAX doit valoir au moins 2 quand la voie du quiz est active")
         if self.formats_autorises.strip().lower() != "pdf":
             raise ValueError("FORMATS_AUTORISES doit valoir exactement pdf (import PDF seulement en v1)")
         if self.embedding_dimension != 1536:

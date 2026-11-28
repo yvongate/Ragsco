@@ -143,6 +143,8 @@ class DemandeReponse:
     # Story 9.4 : énoncé en cours, entier, seulement sur la voie de l'exercice (le message lui-même pour l'intention
     # `exercice`) ; `None` tant que l'interrupteur de l'exercice est inactif.
     enonce: str | None = None
+    # Story 9.6 : quiz en cours, entier, seulement pour l'intention `reponse_quiz` ; `None` tant que la voie du quiz est inactive.
+    quiz: str | None = None
 
 
 class PipelineReponse(Protocol):
@@ -150,7 +152,8 @@ class PipelineReponse(Protocol):
         """Classification et question autonome (stories 3.6 et 5.1) par UN appel du petit modèle, appelée par `chat.service`
         pour TOUTE question AVANT toute écriture. `avec_couverture=False` (aucun refus ne sera appliqué) : pas de contre-vérification
         d'un `hors_cadre` par le cours. Lève `LLMIndisponible` ou `SortieNonConforme` (échec fermé : `503
-        FOURNISSEUR_IA_INDISPONIBLE` avant le flux, rien d'écrit). Story 9.4 : un argument `enonce` (énoncé en cours) n'est passé que lorsqu'il existe. La
+        FOURNISSEUR_IA_INDISPONIBLE` avant le flux, rien d'écrit). Story 9.4 : un argument `enonce` (énoncé en cours) n'est passé que lorsqu'il existe ; story 9.6 : de même pour `quiz`
+        (quiz en cours). La
         décision de refus et l'usage de `question_autonome`
         (ignorée sans contexte) sont dans `chat.service`."""
         ...

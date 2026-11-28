@@ -23,6 +23,7 @@ from app.modules.admin.evenements import QUESTION, SESSION_CREEE
 from app.modules.chat.blocs import blocs_de_resume  # blocs de données délimités et neutralisés (seul constructeur)
 from app.modules.chat.citations import retirer_marqueurs
 from app.modules.chat.exercice import EtatEnonce
+from app.modules.chat.quiz import EtatQuiz
 from app.modules.documents import service as documents_service  # lecture d'Extraits : jamais le repository (AR-3)
 from app.modules.sessions import repository
 from app.modules.sessions.schemas import SourceCitee
@@ -327,6 +328,22 @@ async def etat_enonce(
     return EtatEnonce(lignes[0]["contenu"] if lignes else None, est_enonce)
 
 
+async def etat_quiz(
+    connexion: AsyncConnection,
+    proprietaire_id: uuid.UUID,
+    session_id: uuid.UUID,
+    question_id: uuid.UUID | None = None,
+) -> EtatQuiz:
+    """Story 9.6 (voie du quiz active seulement : lit la colonne de la migration 0029) : quiz en cours avant la question
+    traitée, et si cette question, déjà écrite (`question_id`, relance et régénération), est elle-même une demande de quiz. Le
+    quiz en cours est la Réponse du DERNIER message `est_quiz` : sans elle il n'y en a pas, jamais celle d'un quiz plus ancien."""
+    lignes = await repository.derniers_quiz(connexion, session_id, proprietaire_id, question_id)
+    est_quiz = bool(question_id is not None and lignes and lignes[0]["id"] == question_id)
+    if est_quiz:
+        lignes = lignes[1:]
+    return EtatQuiz(lignes[0]["quiz"] if lignes else None, est_quiz)
+
+
 async def reclasser_generations_expirees(
     connexion: AsyncConnection, proprietaire_id: uuid.UUID, session_id: uuid.UUID, delai_secondes: float
 ) -> int:
@@ -429,6 +446,7 @@ async def enregistrer_question(
     contenu: str,
     longueur_max: int = LONGUEUR_MAX_QUESTION,
     est_enonce: bool = False,
+    est_quiz: bool = False,
 ) -> QuestionEnregistree:
     """Valide puis crée, dans la transaction de `connexion`, la question et la réponse `en_generation`.
 
@@ -443,7 +461,7 @@ async def enregistrer_question(
         raise session_introuvable()
     premiere_question = not await repository.session_a_une_question(connexion, session_id, proprietaire_id)  # Session verrouillée ci-dessus
     question_id = await repository.inserer_message_utilisateur(
-        connexion, session_id, proprietaire_id, client_message_id, texte, est_enonce
+        connexion, session_id, proprietaire_id, client_message_id, texte, est_enonce, est_quiz
     )
     if question_id is None:
         # Inatteignable via `enregistrer_envoi` (Session verrouillée, identifiant examiné) : filet de sécurité.
@@ -487,6 +505,7 @@ async def enregistrer_envoi(
     flux_max: int | None = None,
     longueur_max: int = LONGUEUR_MAX_QUESTION,
     est_enonce: bool = False,
+    est_quiz: bool = False,
 ) -> EnvoiEnregistre:
     """Écriture d'un envoi (stories 3.1 et 3.13), dans la transaction de `connexion`, Session VERROUILLÉE : deux envois
     simultanés du même `client_message_id` s'exécutent l'un après l'autre et le second voit la génération du premier
@@ -500,7 +519,7 @@ async def enregistrer_envoi(
     - `rejeu` : rien n'est écrit.
 
     Story 9.4 : `longueur_max` est la limite en vigueur ; `est_enonce` marque la NOUVELLE question comme énoncé (une relance
-    garde ce qui est enregistré).
+    garde ce qui est enregistré). Story 9.6 : `est_quiz` marque de même la NOUVELLE question comme demande de quiz.
     """
     texte = valider_question(contenu, longueur_max)
     if not await repository.verrouiller_session(connexion, session_id, proprietaire_id):
@@ -513,7 +532,7 @@ async def enregistrer_envoi(
     await exiger_place_de_flux(connexion, proprietaire_id, flux_max, delai_reclassement)  # story 5.2 : atomique
     if examen.genre == "nouveau":
         question = await enregistrer_question(
-            connexion, proprietaire_id, session_id, client_message_id, texte, longueur_max, est_enonce
+            connexion, proprietaire_id, session_id, client_message_id, texte, longueur_max, est_enonce, est_quiz
         )
         return EnvoiEnregistre("nouveau", question.message_utilisateur_id, question.message_assistant_id, question.contenu)
     if not await repository.toucher_session_regeneree(connexion, session_id, proprietaire_id):

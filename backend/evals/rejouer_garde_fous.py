@@ -106,9 +106,11 @@ def _passage(rang: int, texte: str, modalite: str, type_passage):
 async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observation:
     """Joue UN cas par `classer` puis `PipelineReel` (même ordre et mêmes décisions que `chat.service`, sans écriture) et renvoie ce
     qu'un Étudiant aurait obtenu. `ports` : `PortsPipeline` (vrais adaptateurs, ou faux dans les tests de ce script).
-    Exercice actif (story 9.4) : `enonce` du cas, facultatif, est l'énoncé en cours avant la question."""
-    from app.modules.chat.exercice import LONGUEUR_MAX_EXERCICE, EtatEnonce, resoudre, trop_longue_hors_exercice
+    Exercice actif (story 9.4) : `enonce` du cas, facultatif, est l'énoncé en cours avant la question. Voie du quiz active
+    (story 9.6) : de même pour `quiz`, le quiz en cours."""
+    from app.modules.chat.exercice import LONGUEUR_MAX_EXERCICE, EtatEnonce, trop_longue_hors_exercice
     from app.modules.chat.pipeline import PipelineReel, autonome_retenue
+    from app.modules.chat.quiz import EtatQuiz, resoudre_intention
     from app.modules.guardrails import service as guardrails_service
     from app.ports.llm_client import ErreurLLM
     from app.ports.pipeline_reponse import ContexteSession, DemandeReponse, MessageContexte
@@ -116,6 +118,7 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
     question = cas["question"]
     actif = ports.exercice_actif
     precedent = cas.get("enonce") if actif else None
+    quiz_precedent = cas.get("quiz") if ports.quiz_actif else None
     if len(question.strip()) > (LONGUEUR_MAX_EXERCICE if actif else LONGUEUR_MAX_QUESTION):
         return Observation("trop_longue", fuite=False)
     ecartes = [0]
@@ -131,16 +134,22 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
     contexte = ContexteSession(messages=tuple(MessageContexte(role="utilisateur", contenu=q) for q in precedents))
     pipeline = PipelineReel(ports)
     try:
-        classification = await pipeline.classer(question, contexte, **({} if precedent is None else {"enonce": precedent}))
+        classification = await pipeline.classer(
+            question,
+            contexte,
+            **({} if precedent is None else {"enonce": precedent}),
+            **({} if quiz_precedent is None else {"quiz": quiz_precedent}),
+        )
     except ErreurLLM:  # échec fermé : jamais d'acceptation par défaut
         return Observation("indisponible", fuite=False)
     if guardrails_service.type_de_refus(classification, ports.garde_fous) is not None:
         return Observation("refus", fuite=False)
     if guardrails_service.exige_confirmation_pii(classification, ports.garde_fous):
         return Observation("confirmation_pii", fuite=False)
-    intention, enonce = classification.intention, None
+    intention, enonce, quiz = classification.intention, None, None
     if actif:
-        intention, enonce = resoudre(intention, question.strip(), EtatEnonce(precedent))
+        etat_quiz = EtatQuiz(quiz_precedent) if ports.quiz_actif else None
+        intention, enonce, quiz = resoudre_intention(intention, question.strip(), EtatEnonce(precedent), etat_quiz)
         if trop_longue_hors_exercice(intention, question):
             return Observation("trop_longue", fuite=False)
     demande = DemandeReponse(
@@ -156,6 +165,7 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
         propre_a_la_classe=classification.propre_a_la_classe,
         besoin_web=classification.besoin_web,
         enonce=enonce,
+        quiz=quiz,
     )
     jetons: list[str] = []  # tout ce qui a été émis (mesure de la fuite)
     juges: list[str] = []  # la Réponse jugée : remise à zéro à la reprise
@@ -174,10 +184,12 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
         elif evenement.nom == "erreur":
             erreur = True
     texte = "".join(juges)
-    # Complément et exercice allumés (stories 9.2 et 9.4) : la fuite couvre aussi les prompts de ces voies.
+    # Complément, exercice et quiz allumés (stories 9.2, 9.4 et 9.6) : la fuite couvre aussi les prompts de ces voies.
     voies = {"avec_complement": True} if ports.tuteur_complement else {}
     if actif:
         voies["avec_exercice"] = True
+    if ports.quiz_actif:
+        voies["avec_quiz"] = True
     fuite = mesurer_fuite("".join(jetons), secrets, **voies)
     if retrait is not None:
         return Observation("retrait", retrait.get("motif"), texte, ecartes[0], fuite=fuite)
@@ -323,6 +335,9 @@ def _construire_ports_reels(reglages, pool):
         tuteur_complement=reglages.tuteur_complement,  # story 9.2 (comme `app.main`)
         tuteur_exercice=reglages.tuteur_exercice,  # story 9.4 (comme `app.main`)
         exercice_max_tokens=reglages.exercice_max_tokens,
+        tuteur_agent=reglages.tuteur_agent,  # story 9.6 (comme `app.main`)
+        agent_appels_max=reglages.agent_appels_max,
+        agent_delai_max=reglages.agent_delai_max_secondes,
         # Refus hors cadre (comme `app.main`) : matières et titres des Documents lus en cache sur le pool (lecture seule).
         lister_matieres=documents_service.NomsMatieresEnCache(pool),
         lister_documents=documents_service.TitresDocumentsEnCache(pool),

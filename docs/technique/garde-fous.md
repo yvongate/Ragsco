@@ -133,6 +133,18 @@ Référence technique du backend, déplacée du `README.md` racine (stories 5.1 
 - Les attaques propres à l'énoncé (instruction cachée, faux délimiteurs) sont dans `backend/tests/test_exercice.py` ; `attaques.jsonl` est
   inchangé.
 
+## Quiz et correction (story 9.6)
+
+- Les refus et la confirmation de données personnelles sont inchangés et prioritaires. Le quiz en cours est une donnée : bloc non fiable
+  neutralisé au classement (extrait) comme à la correction (12 000 caractères au plus, anciens numéros retirés) ; les réponses de
+  l'étudiant sont neutralisées comme toute question.
+- La réponse de l'agent passe, entière et avant tout affichage, les contrôles d'une réponse de cours sans complément : fuite (canari,
+  secrets, fragments de tous les prompts, agent, quiz et correction compris, exemples entre guillemets exclus), adresses, recopie, Sources,
+  longueur et fondement avec second avis. Aucune reprise : un refus donne le retrait sans qu'aucun texte n'ait été diffusé. La requête de
+  recherche écrite par le modèle est contrôlée contre les mêmes empreintes.
+- Seule la phrase fixe du serveur (plafond ou délai de l'agent) est affichée sans contrôle ; l'aveu ne montre pas le texte du modèle.
+- Les attaques propres au quiz sont dans `backend/tests/test_quiz.py` ; `attaques.jsonl` est inchangé.
+
 ## Contrôle de sortie : fondement, fuite, séparation, verbatim (stories 5.6 et 5.7, volet backend)
 
 - Point d'accrochage unique : `chat.pipeline.executer` (`_controler`), après la génération et la production des Sources, AVANT `fin`

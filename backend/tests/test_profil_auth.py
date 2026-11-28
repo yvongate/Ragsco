@@ -180,6 +180,7 @@ def test_migration_0001_applique_une_fois_avec_rls(base_vierge):
         "0026_suppression_compte.sql",
         "0027_metadonnees_documents.sql",
         "0028_enonce_exercice.sql",
+        "0029_demande_quiz.sql",
     ]
     assert appliquer_migrations(base_vierge) == []
     tables = {

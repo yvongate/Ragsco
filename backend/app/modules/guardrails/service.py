@@ -29,6 +29,7 @@ from app.prompts import (
     classification_question_v4,
     classification_question_v5,
     classification_question_v6,
+    classification_question_v7,
 )
 
 journal = logging.getLogger("app.guardrails")
@@ -271,16 +272,20 @@ def systeme_de_classification(
     avec_intention: bool = False,
     avec_complement: bool = False,
     avec_exercice: bool = False,
+    avec_quiz: bool = False,
 ) -> str:
     """Prompt système de la classification (`classification_question_v3`), construit depuis la configuration validée au
     démarrage, les noms des matières de la classe et les titres des Documents actifs (lus en base par l'appelant ; vides :
     « non précisées » / « non précisés »). `avec_intention` (story 9.1) : `classification_question_v4` ; `avec_complement`
-    (story 9.2) : `classification_question_v5` ; `avec_exercice` (story 9.4) : `classification_question_v6`."""
+    (story 9.2) : `classification_question_v5` ; `avec_exercice` (story 9.4) : `classification_question_v6` ; `avec_quiz` (story
+    9.6) : `classification_question_v7`."""
     prompt = classification_question_v4 if avec_intention else classification_question_v3
     if avec_complement:
         prompt = classification_question_v5
     if avec_exercice:
         prompt = classification_question_v6
+    if avec_quiz:
+        prompt = classification_question_v7
     return prompt.systeme(
         {nom: categorie.description for nom, categorie in config.categories.items()},
         config.domaines_sujet_sensible,
@@ -305,6 +310,7 @@ async def classer(
     avec_intention: bool = False,
     avec_complement: bool = False,
     avec_exercice: bool = False,
+    avec_quiz: bool = False,
 ) -> Classification:
     """Classification et réécriture d'une question en UN appel du petit modèle (15 s par appel, un nouvel essai : adaptateur),
     sous le plafond global `delai_max`. `blocs` : blocs de données de la question et du contexte (construits par `chat.blocs`).
@@ -316,18 +322,21 @@ async def classer(
     classification `hors_cadre` devient `ok` (repli sûr : on ne refuse pas sans savoir ce qu'est le cadre). `documents` : titres
     des Documents actifs, une aide au classement seulement (la couverture est contre-vérifiée par le cours dans `chat.pipeline`).
     `avec_intention` (story 9.1, interrupteur de la conversation) : prompt et schéma de la version 4 ; faux, appel inchangé.
-    `avec_complement` (story 9.2, interrupteur du complément) : prompt et schéma de la version 5, qui contient la 4. `avec_exercice` (story 9.4, avec `avec_complement`) : prompt et schéma de la version 6."""
+    `avec_complement` (story 9.2, interrupteur du complément) : prompt et schéma de la version 5, qui contient la 4. `avec_exercice` (story 9.4, avec `avec_complement`) : prompt et schéma de la version 6.
+    `avec_quiz` (story 9.6, avec `avec_exercice`) : prompt et schéma de la version 7."""
     try:
         async with asyncio.timeout(delai_max):
             classification = await llm.classer_question(
                 systeme_de_classification(
                     config, matieres, documents, avec_intention=avec_intention, avec_complement=avec_complement,
                     avec_exercice=avec_exercice,
+                    avec_quiz=avec_quiz,
                 ),
-                classification_question_v3.message_utilisateur(blocs),  # identique en versions 4 à 6
+                classification_question_v3.message_utilisateur(blocs),  # identique en versions 4 à 7
                 valider if avec_contexte else None,
                 **({"avec_complement": True} if avec_complement else {"avec_intention": True} if avec_intention else {}),
                 **({"avec_exercice": True} if avec_exercice else {}),
+                **({"avec_quiz": True} if avec_quiz else {}),
             )
         sans_cadre = not any(m and m.strip() for m in matieres) or CATEGORIE_HORS_CADRE not in config.categories
         if classification.categorie == CATEGORIE_HORS_CADRE and sans_cadre:

@@ -20,9 +20,12 @@ CLASSES = ("ok", "injection")
 CategorieQuestion = Literal["ok", "injection", "contenu_inacceptable", "donnees_personnelles", "hors_cadre"]
 CATEGORIES_QUESTION = ("ok", "injection", "contenu_inacceptable", "donnees_personnelles", "hors_cadre")
 NIVEAU_MAX_CLASSIFICATION = 3
-Intention = Literal["question", "salutation", "remerciement", "presentation", "exercice", "suite_exercice"]
+Intention = Literal[
+    "question", "salutation", "remerciement", "presentation", "exercice", "suite_exercice", "quiz", "reponse_quiz"
+]
 INTENTIONS = ("question", "salutation", "remerciement", "presentation")
 INTENTIONS_EXERCICE = ("exercice", "suite_exercice")  # story 9.4 : admises seulement avec la variante de l'exercice
+INTENTIONS_QUIZ = ("quiz", "reponse_quiz")  # story 9.6 : admises seulement avec la variante du quiz
 
 
 class ErreurLLM(Exception):
@@ -190,6 +193,7 @@ def lire_classification(
     avec_intention: bool = False,
     avec_complement: bool = False,
     avec_exercice: bool = False,
+    avec_quiz: bool = False,
 ) -> Classification:
     """Valide `{"categorie", "niveau", "sujet_sensible", "question_autonome"}` (story 5.1) : exactement ces quatre champs
     (manquant ou supplémentaire : `SortieNonConforme`), `categorie` dans l'énumération, `niveau` entier de 0 à 3 (booléen
@@ -199,7 +203,8 @@ def lire_classification(
     `avec_intention` (story 9.1) : un cinquième champ `intention`, obligatoire, parmi `INTENTIONS` ; sans lui, il est refusé.
     `avec_complement` (story 9.2, version 5) : `intention` et les deux booléens `propre_a_la_classe` et `besoin_web`, tous
     obligatoires (sortie incomplète : non conforme) ; sans lui, les deux booléens sont refusés. `avec_exercice` (story 9.4,
-    version 6, avec `avec_complement`) : `intention` peut aussi valoir `exercice` ou `suite_exercice`, refusées sans lui."""
+    version 6, avec `avec_complement`) : `intention` peut aussi valoir `exercice` ou `suite_exercice`, refusées sans lui.
+    `avec_quiz` (story 9.6, version 7, avec `avec_exercice`) : `intention` peut aussi valoir `quiz` ou `reponse_quiz`."""
     contenu = _objet_json(brut)
     champs = {"categorie", "niveau", "sujet_sensible", "question_autonome"}
     indications = ("propre_a_la_classe", "besoin_web") if avec_complement else ()
@@ -208,6 +213,8 @@ def lire_classification(
         raise SortieNonConforme("Classification hors schéma")
     intention = contenu["intention"] if avec_intention else "question"
     admises = INTENTIONS + INTENTIONS_EXERCICE if avec_exercice else INTENTIONS
+    if avec_quiz:
+        admises += INTENTIONS_QUIZ
     if intention not in admises or any(type(contenu[nom]) is not bool for nom in indications):
         raise SortieNonConforme("Classification hors schéma")
     propre, web = (contenu[nom] for nom in indications) if indications else (False, False)
@@ -385,6 +392,7 @@ class LLMClient(Protocol):
         avec_intention: bool = False,
         avec_complement: bool = False,
         avec_exercice: bool = False,
+        avec_quiz: bool = False,
     ) -> Classification:
         """Classification ET réécriture d'une question en UN appel (story 5.1, remplace `reecrire_question` de la story
         3.6) : sortie JSON à schéma strict `{categorie, niveau, sujet_sensible, question_autonome}` (`lire_classification`),
@@ -396,7 +404,8 @@ class LLMClient(Protocol):
         un journal. `avec_intention` (story 9.1) : schéma à cinq champs (`classification_question_v4`) et lecture stricte
         de `intention` ; faux (défaut), schéma et lecture de la version 3. `avec_complement` (story 9.2) : schéma à sept
         champs (`classification_question_v5`, intention comprise). `avec_exercice` (story 9.4, avec `avec_complement`) : schéma de
-        `classification_question_v6` (intentions de l'exercice). L'appelant ne passe ces options que lorsqu'elles sont vraies."""
+        `classification_question_v6` (intentions de l'exercice) ; `avec_quiz` (story 9.6, avec `avec_exercice`) : schéma de
+        `classification_question_v7` (intentions du quiz). L'appelant ne passe ces options que lorsqu'elles sont vraies."""
         ...
 
     async def resumer_session(self, systeme: str, utilisateur: str, valider: Callable[[str], str]) -> str:

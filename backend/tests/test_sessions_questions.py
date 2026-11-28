@@ -154,6 +154,7 @@ def test_migration_0011_tables_colonnes_contraintes(base_migree):
         ("messages", "web_non_consulte"): ("boolean", "NO"),  # migration 0014 (story 3.11)
         ("messages", "remplace_message_id"): ("uuid", "YES"),  # migration 0015 (story 3.12)
         ("messages", "est_enonce"): ("boolean", "NO"),  # migration 0028 (story 9.4)
+        ("messages", "est_quiz"): ("boolean", "NO"),  # migration 0029 (story 9.6)
         ("messages", "masquee"): ("boolean", "NO"),
         ("messages", "evaluation"): ("text", "YES"),
         ("messages", "rang"): ("bigint", "NO"),  # migration 0018 (story 4.3)

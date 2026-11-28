@@ -70,8 +70,9 @@ from app.modules.chat import sse
 from app.modules.chat.controles import MOTIF_NON_CONFORME, MOTIF_SOURCES
 from app.modules.chat.citations import retirer_marqueurs
 from app.modules.chat.complement import normaliser_texte_partiel
-from app.modules.chat.exercice import EtatEnonce, resoudre, trop_longue_hors_exercice
+from app.modules.chat.exercice import EtatEnonce, trop_longue_hors_exercice
 from app.modules.chat.pipeline import autonome_retenue
+from app.modules.chat.quiz import EtatQuiz, resoudre_intention
 from app.modules.chat.schemas import FinEvenement, JetonEvenement, RetraitEvenement, SourcesEvenement, charge
 from app.modules.guardrails import service as guardrails_service
 from app.modules.sessions import service as sessions_service
@@ -132,6 +133,7 @@ class AnalyseQuestion:
     propre_a_la_classe: bool = False
     besoin_web: bool = False
     enonce: str | None = None  # story 9.4 : énoncé en cours, sur la voie de l'exercice seulement
+    quiz: str | None = None  # story 9.6 : quiz en cours, pour sa correction seulement
 
 
 async def analyser_question(
@@ -144,6 +146,7 @@ async def analyser_question(
     appliquer_refus: bool = True,
     pii_confirmee: bool = False,
     etat_enonce: EtatEnonce | None = None,
+    etat_quiz: EtatQuiz | None = None,
 ) -> AnalyseQuestion:
     """Classification et réécriture de la question (stories 3.6 et 5.1), calculées AVANT la création des messages et
     l'ouverture du flux, pour TOUTE question (y compris le premier message d'une Session) : UN seul appel du petit modèle.
@@ -160,14 +163,20 @@ async def analyser_question(
 
     Story 9.4 : `etat_enonce` n'est fourni que lorsque l'exercice est actif. L'intention retenue suit `chat.exercice.resoudre` ;
     pour un NOUVEAU message (`appliquer_refus`), plus de 2 000 caractères hors exercice donnent, après les refus et la confirmation
-    qui gardent la priorité, le `422 QUESTION_TROP_LONGUE` ordinaire, rien d'écrit."""
+    qui gardent la priorité, le `422 QUESTION_TROP_LONGUE` ordinaire, rien d'écrit.
+
+    Story 9.6 : `etat_quiz` n'est fourni que lorsque la voie du quiz est active (`etat_enonce` l'est alors aussi). La règle
+    d'intention des deux voies est `chat.quiz.resoudre_intention` ; les intentions du quiz gardent la limite de 2 000
+    caractères."""
     precedent = None if etat_enonce is None else etat_enonce.precedent
+    quiz_en_cours = None if etat_quiz is None else etat_quiz.precedent
     try:
         classification = await pipeline.classer(
             question,
             contexte,
             **({} if appliquer_refus else {"avec_couverture": False}),
             **({} if precedent is None else {"enonce": precedent}),
+            **({} if quiz_en_cours is None else {"quiz": quiz_en_cours}),
         )  # relance, régénération : aucun refus, donc aucune contre-vérification par le cours
     except ErreurLLM as exc:  # LLMIndisponible (dont quota, refus) et SortieNonConforme
         journal.error("Classification de la question impossible : %s", type(exc).__name__)
@@ -178,9 +187,9 @@ async def analyser_question(
     if appliquer_refus:
         await guardrails_service.exiger_question_acceptable(pool, classification, garde_fous, pii_confirmee)
     # L'intention n'est rendue qu'après les refus et la confirmation de données personnelles, qui gardent la priorité.
-    intention, enonce = classification.intention, None
+    intention, enonce, quiz = classification.intention, None, None
     if etat_enonce is not None:
-        intention, enonce = resoudre(intention, question, etat_enonce, nouveau=appliquer_refus)
+        intention, enonce, quiz = resoudre_intention(intention, question, etat_enonce, etat_quiz, nouveau=appliquer_refus)
         if appliquer_refus and trop_longue_hors_exercice(intention, question):
             raise sessions_service.question_trop_longue()
     autonome = autonome_retenue(classification.question_autonome, bool(contexte.messages), enonce)
@@ -191,6 +200,7 @@ async def analyser_question(
         classification.propre_a_la_classe,
         classification.besoin_web,
         enonce,
+        quiz,
     )
 
 

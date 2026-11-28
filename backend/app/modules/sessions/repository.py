@@ -46,6 +46,12 @@ SQL_INSERER_ENONCE = (  # story 9.4 : même requête, avec la colonne de la migr
     "ON CONFLICT (session_id, client_message_id) WHERE client_message_id IS NOT NULL DO NOTHING "
     "RETURNING id"
 )
+SQL_INSERER_QUIZ = (  # story 9.6 : même requête, avec la colonne de la migration 0029
+    "INSERT INTO messages (session_id, role, contenu, statut, client_message_id, est_quiz) "
+    "SELECT id, 'utilisateur', %s, 'ok', %s, true FROM sessions WHERE id = %s AND proprietaire_id = %s "
+    "ON CONFLICT (session_id, client_message_id) WHERE client_message_id IS NOT NULL DO NOTHING "
+    "RETURNING id"
+)
 
 
 async def inserer_message_utilisateur(
@@ -55,11 +61,14 @@ async def inserer_message_utilisateur(
     client_message_id: uuid.UUID,
     contenu: str,
     est_enonce: bool = False,
+    est_quiz: bool = False,
 ) -> uuid.UUID | None:
     """Question `ok` ; None si ce `client_message_id` existe déjà dans la Session (aucune ligne créée). `est_enonce` (story
-    9.4, interrupteur actif seulement) : la colonne de la migration 0028 n'est nommée que lorsqu'il est vrai."""
+    9.4, interrupteur actif seulement) : la colonne de la migration 0028 n'est nommée que lorsqu'il est vrai. `est_quiz` (story
+    9.6) : même règle pour la colonne de la migration 0029 ; un message n'est jamais à la fois un énoncé et une demande de quiz."""
+    requete = SQL_INSERER_ENONCE if est_enonce else SQL_INSERER_QUESTION
     curseur = await connexion.execute(
-        SQL_INSERER_ENONCE if est_enonce else SQL_INSERER_QUESTION,
+        SQL_INSERER_QUIZ if est_quiz else requete,
         (contenu, client_message_id, session_id, proprietaire_id),
     )
     ligne = await curseur.fetchone()
@@ -633,6 +642,30 @@ async def derniers_enonces(
     curseur = await connexion.execute(
         "SELECT m.id, m.contenu FROM messages m JOIN sessions s ON s.id = m.session_id "
         "WHERE m.session_id = %s AND s.proprietaire_id = %s AND m.est_enonce "
+        "AND (%s::uuid IS NULL OR m.rang <= (SELECT q.rang FROM messages q WHERE q.id = %s::uuid AND q.session_id = s.id)) "
+        "ORDER BY m.rang DESC LIMIT 2",
+        (session_id, proprietaire_id, jusqu_au_message_id, jusqu_au_message_id),
+    )
+    return await curseur.fetchall()
+
+
+async def derniers_quiz(
+    connexion: AsyncConnection,
+    session_id: uuid.UUID,
+    proprietaire_id: uuid.UUID,
+    jusqu_au_message_id: uuid.UUID | None = None,
+) -> list[dict]:
+    """Les deux derniers messages `est_quiz` (story 9.6, migration 0029) de la Session du propriétaire, du plus récent au plus
+    ancien, chacun avec `quiz` : le texte de sa Réponse `ok` non masquée tirée des cours (`NULL` sans elle : panne, retrait,
+    arrêt, aveu ou phrase fixe, sans décision). `jusqu_au_message_id` (question déjà écrite) : jusqu'à ce message INCLUS.
+    Appelée seulement voie du quiz active."""
+    curseur = await connexion.execute(
+        "SELECT m.id, ("
+        "SELECT r.contenu FROM messages r WHERE r.session_id = m.session_id AND r.message_utilisateur_id = m.id "
+        "AND r.role = 'assistant' AND r.statut = 'ok' AND NOT r.masquee AND r.decision = 'cours' AND r.issue = 'ok' "
+        "AND r.contenu <> '' ORDER BY r.rang DESC LIMIT 1) AS quiz "
+        "FROM messages m JOIN sessions s ON s.id = m.session_id "
+        "WHERE m.session_id = %s AND s.proprietaire_id = %s AND m.est_quiz "
         "AND (%s::uuid IS NULL OR m.rang <= (SELECT q.rang FROM messages q WHERE q.id = %s::uuid AND q.session_id = s.id)) "
         "ORDER BY m.rang DESC LIMIT 2",
         (session_id, proprietaire_id, jusqu_au_message_id, jusqu_au_message_id),

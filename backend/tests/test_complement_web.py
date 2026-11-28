@@ -1056,7 +1056,7 @@ def test_migration_0014_sur_base_a_0013_avec_donnees_preexistantes(base_vierge):
             (p.document_id, p.matiere_id),
         )
         c.execute("INSERT INTO sources_citees (message_id, ordre, type, nom_document, document_id) VALUES (%s, 1, 'cours', 'D', %s)", (m, p.document_id))
-    assert [n[:4] for n in appliquer_migrations(base_vierge)] == ["0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028"]
+    assert [n[:4] for n in appliquer_migrations(base_vierge)] == ["0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028", "0029"]
     with psycopg.connect(base_vierge, autocommit=True) as c:
         assert c.execute("SELECT web_non_consulte, decision, issue FROM messages WHERE id = %s", (m,)).fetchone() == (False, "web", "AUCUNE_SOURCE_FIABLE")
         assert c.execute("SELECT type, url, extrait_web FROM sources_citees").fetchall() == [("cours", None, None)]

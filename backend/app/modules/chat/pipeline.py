@@ -139,6 +139,11 @@ classification utilise `classification_question_v6` (message entier, début de l
 recherche, le reclassement et la notation n'utilisent que 2 000 caractères. Un flux arrêté faute de place (`LLMReponseCoupee`) garde
 son texte. Après des contrôles réussis, le serveur ajoute les phrases fixes (`chat.exercice` : coupure, puis vérification quand un
 complément existe) par un dernier `jeton` et une seconde production `citations`.
+
+Quiz et correction (story 9.6, `PortsPipeline.tuteur_agent`, sans effet si l'exercice est inactif) : actif, la classification
+utilise `classification_question_v7` (début du quiz en cours) ; les intentions `quiz` et `reponse_quiz` (avec un quiz en cours)
+quittent ce pipeline pour la voie de l'agent (`chat.voie_agent`), qui applique les contrôles de sortie d'une Réponse sans
+complément avant tout `jeton`. Toutes les autres demandes suivent le parcours ci-dessus.
 """
 
 import asyncio
@@ -206,6 +211,7 @@ from app.ports.llm_client import (
     LLMIndisponible,
     LLMQuotaEpuise,
     INTENTIONS_EXERCICE,
+    INTENTIONS_QUIZ,
     LLMRefusDefinitif,
     LLMReponseCoupee,
     ReecritureSuspecte,
@@ -227,6 +233,8 @@ from app.ports.retriever import PassageTrouve, RechercheIndisponible, Retriever
 from app.ports.web_search import ResultatWeb, WebSearch, couper, domaine_de, est_coupe
 from app.modules.chat.images_pages import LecteurImage, charger_images, choisir_pages
 from app.prompts import (
+    agent_correction_v1,
+    agent_quiz_v1,
     agent_v1,
     classification_question_v1,
     classification_question_v2,
@@ -362,10 +370,19 @@ class PortsPipeline:
     # pour la même raison ; sans effet quand le complément est éteint (`exercice_actif`).
     tuteur_exercice: bool = False
     exercice_max_tokens: int = 6000
+    # Story 9.6, interrupteur de l'agent (`TUTEUR_AGENT`) et bornes de sa boucle. Portés ici pour la même raison ; sans effet quand
+    # l'exercice est inactif (`quiz_actif` : les trois interrupteurs).
+    tuteur_agent: bool = False
+    agent_appels_max: int = 4
+    agent_delai_max: float = 120.0
 
     @property
     def exercice_actif(self) -> bool:
         return self.tuteur_complement and self.tuteur_exercice
+
+    @property
+    def quiz_actif(self) -> bool:
+        return self.tuteur_agent and self.exercice_actif
 
     @property
     def notateur(self) -> Reranker:
@@ -385,7 +402,9 @@ class PortsPipeline:
 
     @property
     def controle(self) -> ControleSortie:
-        return controle_de_sortie(self.garde_fous, self.secrets, self.tuteur_complement, self.exercice_actif)
+        return controle_de_sortie(
+            self.garde_fous, self.secrets, self.tuteur_complement, self.exercice_actif, self.quiz_actif
+        )
 
     @property
     def redacteur(self) -> Redactor:
@@ -711,7 +730,7 @@ def _empreintes_exercice() -> frozenset[tuple[str, ...]]:
 @functools.lru_cache(maxsize=1)
 def empreintes_agent() -> frozenset[tuple[str, ...]]:
     """Empreintes du prompt de l'agent et des descriptions d'outils qu'il reçoit (story 9.5, `agent_v1`), avec la même
-    exclusion des exemples cités. Pas encore ajoutées aux contrôles : le branchement de l'agent (story 9.6) les ajoutera."""
+    exclusion des exemples cités. Ajoutées aux contrôles de sortie quand la voie du quiz est active (story 9.6)."""
     empreintes: set[tuple[str, ...]] = set()
     for prompt in (agent_v1.SYSTEME, agent_v1.DESCRIPTION_CHERCHER_COURS, agent_v1.DESCRIPTION_REQUETE):
         for segment in _EXEMPLE_CITE.split(prompt):
@@ -725,16 +744,44 @@ def _empreintes_avec_exercice() -> frozenset[tuple[str, ...]]:
     return _empreintes_avec_complement() | _empreintes_exercice()
 
 
+@functools.lru_cache(maxsize=1)
+def empreintes_quiz() -> frozenset[tuple[str, ...]]:
+    """Empreintes des prompts propres au quiz (story 9.6) : voie de l'agent (`agent_quiz_v1`, `agent_correction_v1`) et
+    classification (`classification_question_v7`), avec la même exclusion des exemples cités."""
+    empreintes: set[tuple[str, ...]] = set()
+    for prompt in (
+        agent_quiz_v1.SYSTEME,
+        agent_correction_v1.SYSTEME,
+        guardrails_service.systeme_de_classification(
+            charger_garde_fous(), avec_complement=True, avec_exercice=True, avec_quiz=True
+        ),
+    ):
+        for segment in _EXEMPLE_CITE.split(prompt):
+            mots = _mots(segment)
+            empreintes.update(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1))
+    return frozenset(empreintes)
+
+
+@functools.lru_cache(maxsize=1)
+def _empreintes_avec_quiz() -> frozenset[tuple[str, ...]]:
+    return _empreintes_avec_exercice() | empreintes_agent() | empreintes_quiz()
+
+
 def controle_de_sortie(
-    garde_fous: ConfigGardeFous, secrets: Iterable[str] = (), avec_complement: bool = False, avec_exercice: bool = False
+    garde_fous: ConfigGardeFous,
+    secrets: Iterable[str] = (),
+    avec_complement: bool = False,
+    avec_exercice: bool = False,
+    avec_quiz: bool = False,
 ) -> ControleSortie:
     """Contrôles déterministes de la sortie (story 5.7) câblés sur la normalisation de `valider_reecriture` (`_normaliser_mots`,
     `_mots`) et sur les empreintes des prompts système ; le canari est celui du prompt de génération (`reponse_v1.CANARI`).
     `avec_complement` (story 9.2) : les empreintes des prompts du complément s'ajoutent ; `avec_exercice` (story 9.4, avec
-    `avec_complement`) : celles des prompts de l'exercice aussi."""
+    `avec_complement`) : celles des prompts de l'exercice aussi ; `avec_quiz` (story 9.6, avec les deux autres) : celles de
+    l'agent et du quiz."""
     empreintes = _empreintes_avec_complement if avec_complement else _empreintes_prompts
     if avec_complement and avec_exercice:
-        empreintes = _empreintes_avec_exercice
+        empreintes = _empreintes_avec_quiz if avec_quiz else _empreintes_avec_exercice
     return ControleSortie(garde_fous, reponse_v1.CANARI, tuple(secrets), _normaliser_mots, _mots, empreintes)
 
 
@@ -772,6 +819,15 @@ def valider_reecriture_avec_exercice(texte: str) -> str:
     if any(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) in empreintes for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1)):
         raise ReecritureSuspecte("Réécriture suspecte")
     return valider_reecriture_avec_complement(texte)
+
+
+def valider_reecriture_avec_quiz(texte: str) -> str:
+    """`valider_reecriture_avec_exercice`, plus les fragments des prompts du quiz (story 9.6)."""
+    mots = _mots(texte)
+    empreintes = empreintes_quiz()
+    if any(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) in empreintes for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1)):
+        raise ReecritureSuspecte("Réécriture suspecte")
+    return valider_reecriture_avec_exercice(texte)
 
 
 def autonome_retenue(question_autonome: str, avec_contexte: bool, enonce: str | None) -> str | None:
@@ -849,6 +905,7 @@ async def classer(
     *,
     avec_couverture: bool = True,
     enonce: str | None = None,
+    quiz: str | None = None,
 ) -> Classification:
     """Classification ET réécriture de la question en UN appel du petit modèle (`MODELE_PETIT`, 15 s, un nouvel essai), pour
     toute question, avec ou sans contexte (sans contexte, `question_autonome` est ignorée et non validée).
@@ -864,10 +921,11 @@ async def classer(
     est rendue telle quelle (aucun appel payant inutile).
 
     Story 9.4, exercice actif : le message est classé ENTIER ; `enonce` (énoncé en cours) est montré par son début, en bloc
-    non fiable. Inactif, `enonce` est ignoré.
+    non fiable. Inactif, `enonce` est ignoré. Story 9.6, voie du quiz active : de même pour `quiz` (quiz en cours).
     """
     reglages = ports.parametres
     actif = ports.exercice_actif
+    avec_quiz = ports.quiz_actif
     blocs = blocs_de_reecriture(
         contexte,
         question,
@@ -876,6 +934,7 @@ async def classer(
         plafond_question=PLAFOND_NEUTRALISE if actif else LONGUEUR_MAX_ORDINAIRE,
         enonce=enonce if actif else None,
         maths=actif,
+        quiz=quiz if avec_quiz else None,
     )
     # Matières : aucune connue, une classification `hors_cadre` n'a jamais d'effet. Titres : seulement une aide au classement.
     matieres, documents = await asyncio.gather(  # lectures en parallèle, chacune bornée
@@ -884,6 +943,8 @@ async def classer(
     valider = valider_reecriture_avec_intention if reglages.tuteur_conversation else valider_reecriture
     if ports.tuteur_complement:
         valider = valider_reecriture_avec_exercice if actif else valider_reecriture_avec_complement
+    if avec_quiz:
+        valider = valider_reecriture_avec_quiz
     try:
         # Plafond global = pire cas de l'adaptateur (deux essais de 15 s + Retry-After borné) + marge, configurable.
         classification = await guardrails_service.classer(
@@ -899,6 +960,7 @@ async def classer(
             avec_intention=reglages.tuteur_conversation,
             avec_complement=ports.tuteur_complement,
             avec_exercice=actif,
+            avec_quiz=avec_quiz,
         )
     except (LLMIndisponible, SortieNonConforme) as exc:
         journal.warning("Classification de la question en échec : %s", type(exc).__name__)
@@ -1126,11 +1188,13 @@ async def selectionner_passages(
 
 
 class RechercheDesCoursImpossible(Exception):
-    """La recherche dans les cours n'a pas abouti (recherche ou notation en panne). `credit_epuise` : crédit épuisé."""
+    """La recherche dans les cours n'a pas abouti (recherche ou notation en panne). `credit_epuise` : crédit épuisé ;
+    `recherche` : la panne est celle de la recherche elle-même (code `RECHERCHE_INDISPONIBLE`), pas de la notation."""
 
-    def __init__(self, credit_epuise: bool = False) -> None:
+    def __init__(self, credit_epuise: bool = False, recherche: bool = False) -> None:
         super().__init__("Recherche dans les cours impossible")
         self.credit_epuise = credit_epuise
+        self.recherche = recherche
 
 
 async def rechercher_dans_les_cours(ports: PortsPipeline, requete: str, budget_ecarts: list[int]) -> list[PassageTrouve]:
@@ -1150,7 +1214,7 @@ async def rechercher_dans_les_cours(ports: PortsPipeline, requete: str, budget_e
     except NotationImpossible as exc:
         raise RechercheDesCoursImpossible(exc.credit_epuise) from None
     except (TimeoutError, RechercheIndisponible, EmbedderIndisponible):
-        raise RechercheDesCoursImpossible() from None
+        raise RechercheDesCoursImpossible(recherche=True) from None
     return [] if selection is None else selection.passages
 
 
@@ -1167,6 +1231,7 @@ async def executer(
     propre_a_la_classe: bool = False,
     besoin_web: bool = False,
     enonce: str | None = None,
+    quiz: str | None = None,
 ) -> AsyncIterator[EvenementSSE]:
     """Événements de la réponse à `question` ; ne lève rien d'attendu : les pannes sont des événements `erreur`.
 
@@ -1177,7 +1242,8 @@ async def executer(
     conversation reçoit sa réponse préécrite (voir `_converser`), sans aucune des étapes qui suivent. `propre_a_la_classe` et
     `besoin_web` (story 9.2) : indications de la classification, sans effet interrupteur du complément éteint. `enonce`
     (story 9.4) : énoncé en cours ; avec lui, une intention de l'exercice (interrupteur actif) suit la voie du complément, quelles
-    que soient les deux indications."""
+    que soient les deux indications. `quiz` (story 9.6) : quiz en cours ; voie du quiz active, l'intention `quiz`, ou
+    `reponse_quiz` avec lui, suit la voie de l'agent (`chat.voie_agent`), quelles que soient les deux indications."""
     reglages = ports.parametres
     budget_ecarts = [PLAFOND_ECARTS_PAR_QUESTION]
     # La recherche, le reclassement et la notation n'utilisent que 2 000 caractères (un énoncé en porte jusqu'à 12 000).
@@ -1194,6 +1260,24 @@ async def executer(
     if reglages.tuteur_conversation and intention in INTENTIONS_CONVERSATION:
         async for evenement in _converser(intention, ports):
             yield evenement
+        return
+    if ports.quiz_actif and intention in INTENTIONS_QUIZ and (intention == "quiz" or quiz):
+        from app.modules.chat import voie_agent  # import tardif : `voie_agent` et `agent` importent ce module
+
+        # `aclosing` : fermer ce générateur ferme aussitôt la voie, donc annule la boucle (aucune tâche orpheline).
+        async with contextlib.aclosing(
+            voie_agent.repondre(
+                question,
+                contexte,
+                ports,
+                traceur,
+                question_de_recherche=question_de_recherche,
+                quiz=quiz if intention == "reponse_quiz" else None,
+                sujet_sensible=sujet_sensible,
+            )
+        ) as voie_du_quiz:
+            async for evenement in voie_du_quiz:
+                yield evenement
         return
     if ports.tuteur_complement:  # story 9.2 : route choisie, pour les essais réels ; éteint, trace inchangée
         _tracer(traceur, "voie", voie)
@@ -2152,10 +2236,16 @@ class PipelineReel:
         self._traceur = traceur  # story 7.3 : `TraceEtapes` de l'évaluation ; `None` (production) : aucun effet
 
     async def classer(
-        self, question: str, contexte: ContexteSession, *, avec_couverture: bool = True, enonce: str | None = None
+        self,
+        question: str,
+        contexte: ContexteSession,
+        *,
+        avec_couverture: bool = True,
+        enonce: str | None = None,
+        quiz: str | None = None,
     ) -> Classification:
         return await classer(
-            question, contexte, self._ports, self._traceur, avec_couverture=avec_couverture, enonce=enonce
+            question, contexte, self._ports, self._traceur, avec_couverture=avec_couverture, enonce=enonce, quiz=quiz
         )
 
     async def executer(self, demande: DemandeReponse) -> AsyncIterator[EvenementSSE]:
@@ -2171,6 +2261,7 @@ class PipelineReel:
             propre_a_la_classe=demande.propre_a_la_classe,
             besoin_web=demande.besoin_web,
             enonce=demande.enonce,
+            quiz=demande.quiz,
         ):
             if evenement.nom == "fin":
                 evenement = _evenement(

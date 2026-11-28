@@ -65,6 +65,14 @@ Un flux est une suite d'événements qui se termine par exactement un événemen
    fermé. Aucune phrase sur une réponse retirée, interrompue ou en erreur. Après une reprise, la règle est la même. Changement compatible : les
    noms d'événements et les champs sont inchangés (version du contrat : `1`).
 
+11. Quiz et correction (interrupteurs serveur `TUTEUR_AGENT`, `TUTEUR_COMPLEMENT` et `TUTEUR_EXERCICE`, éteints par défaut) : une demande de
+   quiz, ou des réponses au quiz en cours, suivent `etape` `analyse`, `etape` `recherche` (une à chaque recherche de l'agent, plusieurs
+   possibles à la suite ; pas d'`etape` `notation`), `etape` `generation` (`decision: "cours"`), `etape` `verification`, puis **un seul
+   `jeton`** portant la réponse entière, déjà contrôlée, `sources` et `fin`. Réponse retirée : `retrait` puis `fin` sans aucun `jeton` ;
+   jamais de reprise. Aucun passage : `fin` `web` / `AUCUNE_SOURCE_FIABLE` après les étapes `recherche`. Plafond d'étapes ou délai de
+   l'agent : un `jeton` portant une phrase fixe puis `fin` `statut: "ok"`, `decision: null`, `issue: "ok"`, sans `sources`. La longueur
+   reste 2 000 caractères. Changement compatible : les noms d'événements et les champs sont inchangés (version du contrat : `1`).
+
 Un rejeu (voir plus bas) n'émet aucun `etape`.
 
 ## Événements
