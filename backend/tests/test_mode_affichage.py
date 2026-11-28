@@ -75,6 +75,7 @@ def test_migration_0003_sur_base_peuplee(base_vierge):
         "0025_compteurs.sql",
         "0026_suppression_compte.sql",
         "0027_metadonnees_documents.sql",
+        "0028_enonce_exercice.sql",
     ]
     assert lire(base_vierge, "SELECT DISTINCT mode_affichage FROM profils") == [("systeme",)]
     colonne = lire(

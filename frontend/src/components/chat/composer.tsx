@@ -17,13 +17,16 @@ import { cn } from "@/lib/utils";
 import { useEnLigne } from "@/components/chat/use-en-ligne";
 import { BannerGuardrail } from "@/components/chat/banner-guardrail";
 import { useLimiteEnvoi } from "@/components/chat/use-limite";
+import { useProfilEnCache } from "@/lib/auth/use-profil";
 import {
   LONGUEUR_MAX_QUESTION,
-  SEUIL_COMPTEUR_QUESTION,
   TEXTES_COMPOSITEUR,
   TEXTES_GARDE_FOUS,
   TEXTES_PANNES,
+  seuilCompteur,
+  texteApproche,
   texteCompteur,
+  texteTropLong,
 } from "@/lib/messages";
 
 // Valeurs de repli (16 px x 1,5 ; remplissage vertical de 2 x 10 px) quand le style calculé est absent.
@@ -101,10 +104,12 @@ export function Composer({
   const composition = useRef(false);
   const valeurCourante = useRef(valeur);
 
-  // Même règle que le serveur : points de code après suppression des espaces de bord.
+  // Même règle que le serveur : points de code après suppression des espaces de bord. La limite en vigueur est celle du profil
+  // (story 9.4 : plus grande quand un exercice peut être collé) ; absente, celle d'une question.
+  const limiteQuestion = useProfilEnCache()?.longueur_max_question ?? LONGUEUR_MAX_QUESTION;
   const longueur = Array.from(valeur.trim()).length;
-  const aCompteur = longueur >= SEUIL_COMPTEUR_QUESTION;
-  const tropLong = longueur > LONGUEUR_MAX_QUESTION;
+  const aCompteur = longueur >= seuilCompteur(limiteQuestion);
+  const tropLong = longueur > limiteQuestion;
   const montrerErreur = tropLong || erreur === "QUESTION_TROP_LONGUE";
   const vide = valeur.trim() === "";
   // Hors ligne : envoi désactivé, saisie et brouillon conservés ; réactivé au retour de la connexion.
@@ -245,9 +250,9 @@ export function Composer({
   return (
     <form onSubmit={soumettre} className={cn("flex flex-col gap-2", className)}>
       {/* Région d'état PERMANENTE : le texte y apparaît et est annoncé (patron de la recherche en cours). Elle porte aussi
-          l'annonce unique du franchissement de 1 600 caractères (au-delà de 2 000, l'alerte prend le relais). */}
+          l'annonce unique du franchissement de 80 % de la limite (au-delà de la limite, l'alerte prend le relais). */}
       <div role="status">
-        <span className="sr-only">{aCompteur && !tropLong && erreur !== "QUESTION_TROP_LONGUE" ? TEXTES_COMPOSITEUR.approche : ""}</span>
+        <span className="sr-only">{aCompteur && !tropLong && erreur !== "QUESTION_TROP_LONGUE" ? texteApproche(limiteQuestion) : ""}</span>
         {!enLigne ? (
           <p className="body flex items-center gap-2 rounded-md border border-border bg-surface p-3 text-ink-muted">
             <WifiOff aria-hidden="true" className="size-5 shrink-0" />
@@ -291,18 +296,19 @@ export function Composer({
       </div>
 
       {/* Compteur visible, sans annonce à chaque frappe ; la région d'état en tête de formulaire n'annonce
-          qu'une fois le franchissement de 1 600 caractères (au-delà de 2 000, l'alerte prend le relais). */}
+          qu'une fois le franchissement de 80 % de la limite (au-delà de la limite, l'alerte prend le relais). */}
       {aCompteur && (
         <p id={idCompteur} className="meta flex items-center gap-2 text-warning tabular-nums">
           <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
           <span>{TEXTES_COMPOSITEUR.compteurLibelle}</span>
-          <span>{texteCompteur(longueur)}</span>
+          <span>{texteCompteur(longueur, limiteQuestion)}</span>
         </p>
       )}
       {montrerErreur && (
         <p id={idErreur} role="alert" className="body flex items-start gap-2 text-ink">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-          {TEXTES_COMPOSITEUR.trop}
+          {/* Refus du serveur sous la limite locale (long message qui n'est pas un exercice) : le refus d'une question. */}
+          {texteTropLong(tropLong ? limiteQuestion : LONGUEUR_MAX_QUESTION)}
         </p>
       )}
       <p id={idNote} className="meta text-ink-muted">

@@ -131,6 +131,14 @@ cours, plafond de longueur et fondement (second avis et reprise compris) sur la 
 décision ; partie cours vide avec un complément : ni Source exigée ni appel du fondement ; réponse vide : retrait. Hors de ce
 mode (propre à la classe, besoin du web), aucun marqueur n'est admis : il est retiré du texte écrit. L'`etape` generation porte
 en interne `ModeComplement` pour `chat.service`. Les données du prompt de génération sont débarrassées du marqueur.
+
+Exercice apporté par l'étudiant (story 9.4, `PortsPipeline.tuteur_exercice`, sans effet si le complément est éteint) : actif, la
+classification utilise `classification_question_v6` (message entier, début de l'énoncé en cours). Les intentions `exercice` et
+`suite_exercice`, avec un énoncé, suivent la voie du complément quelles que soient les deux indications (jamais de web) avec
+`reponse_v10` (`reponse_v11` avec images) : énoncé entier dans son bloc non fiable, borne de sortie `exercice_max_tokens`. La
+recherche, le reclassement et la notation n'utilisent que 2 000 caractères. Un flux arrêté faute de place (`LLMReponseCoupee`) garde
+son texte. Après des contrôles réussis, le serveur ajoute les phrases fixes (`chat.exercice` : coupure, puis vérification quand un
+complément existe) par un dernier `jeton` et une seconde production `citations`.
 """
 
 import asyncio
@@ -155,7 +163,22 @@ from app.modules.chat.blocs import (
     question_neutralisee,
 )
 from app.modules.chat.citations import NOMBRE_MAX_PASSAGES, produire_sources
-from app.modules.chat.complement import Parties, assembler, decouper, retirer_marqueur
+from app.modules.chat.complement import (
+    Parties,
+    assembler,
+    cloture_manquante,
+    decouper,
+    retirer_debut_de_marqueur,
+    retirer_marqueur,
+)
+from app.modules.chat.exercice import (
+    LONGUEUR_MAX_EXERCICE,
+    LONGUEUR_MAX_ORDINAIRE,
+    PHRASE_COUPURE,
+    PHRASE_VERIFICATION,
+    PLAFOND_NEUTRALISE,
+    RECHERCHE_MAX,
+)
 from app.modules.chat.conversation import INTENTIONS_CONVERSATION, reponse_de_conversation
 from app.modules.chat.ecarts import ecarter_passages, ecarter_resultats_web
 from app.modules.chat.controles import (
@@ -182,7 +205,9 @@ from app.ports.llm_client import (
     LLMClient,
     LLMIndisponible,
     LLMQuotaEpuise,
+    INTENTIONS_EXERCICE,
     LLMRefusDefinitif,
+    LLMReponseCoupee,
     ReecritureSuspecte,
     SortieNonConforme,
 )
@@ -216,6 +241,8 @@ from app.prompts import (
     reponse_v7,
     reponse_v8,
     reponse_v9,
+    reponse_v10,
+    reponse_v11,
     reprise_complement_v1,
     reprise_reponse_v1,
     resume_v1,
@@ -330,6 +357,14 @@ class PortsPipeline:
     # `reponse_v8` et `reponse_v9`. Porté ici et non par `ParametresPipeline` : comme le reclasseur, il n'entre dans la
     # configuration d'évaluation (donc dans l'empreinte) que lorsqu'il est actif.
     tuteur_complement: bool = False
+    # Story 9.4, interrupteur de l'exercice apporté (`TUTEUR_EXERCICE`) et sa borne de sortie (`EXERCICE_MAX_TOKENS`). Portés ici
+    # pour la même raison ; sans effet quand le complément est éteint (`exercice_actif`).
+    tuteur_exercice: bool = False
+    exercice_max_tokens: int = 6000
+
+    @property
+    def exercice_actif(self) -> bool:
+        return self.tuteur_complement and self.tuteur_exercice
 
     @property
     def notateur(self) -> Reranker:
@@ -349,7 +384,7 @@ class PortsPipeline:
 
     @property
     def controle(self) -> ControleSortie:
-        return controle_de_sortie(self.garde_fous, self.secrets, self.tuteur_complement)
+        return controle_de_sortie(self.garde_fous, self.secrets, self.tuteur_complement, self.exercice_actif)
 
     @property
     def redacteur(self) -> Redactor:
@@ -531,13 +566,16 @@ async def _ouvrir_generation(
     delai: float,
     max_tokens: int | None = None,
     images: Sequence[ImagePage] = (),
+    retenter_coupure: bool = True,
 ):
     """Ouvre le flux et attend le premier fragment de texte (`delai` secondes) ; un seul nouvel essai. `images` n'est
     transmis au client que s'il n'est pas vide (appel identique à celui d'avant sans image).
 
     Renvoie `(flux, fragments déjà lus)`. Lève `LLMRefusDefinitif` (quota, clé, 400/401/403 : sans nouvel essai) ou
     `LLMIndisponible` (aucun premier jeton après le nouvel essai : délai, panne ou flux vide). Avant le nouvel essai,
-    `Retry-After` (déjà borné par l'adaptateur) est attendu, hors du délai du premier jeton.
+    `Retry-After` (déjà borné par l'adaptateur) est attendu, hors du délai du premier jeton. `retenter_coupure` faux (voie
+    de l'exercice, story 9.4) : un arrêt faute de place avant tout texte est levé sans nouvel essai (le même appel serait
+    facturé deux fois).
     """
     derniere: Exception = LLMIndisponible("Aucun premier fragment")
     supplement = {"images": tuple(images)} if images else {}
@@ -555,6 +593,9 @@ async def _ouvrir_generation(
             await _fermer(flux)
             raise
         except (TimeoutError, LLMIndisponible) as exc:
+            if isinstance(exc, LLMReponseCoupee) and not retenter_coupure:
+                await _fermer(flux)
+                raise
             derniere = exc
         await _fermer(flux)
         journal.warning("Premier fragment absent (essai %d sur 2) : %s", essai, type(derniere).__name__)
@@ -650,13 +691,37 @@ def _empreintes_avec_complement() -> frozenset[tuple[str, ...]]:
     return _empreintes_prompts() | _empreintes_complement()
 
 
+@functools.lru_cache(maxsize=1)
+def _empreintes_exercice() -> frozenset[tuple[str, ...]]:
+    """Empreintes des prompts propres à l'exercice (story 9.4) : génération (`reponse_v10`, `reponse_v11`) et classification
+    (`classification_question_v6`) ; à part, pour la même raison et avec la même exclusion des exemples cités."""
+    empreintes: set[tuple[str, ...]] = set()
+    for prompt in (
+        reponse_v10.SYSTEME,
+        reponse_v11.SYSTEME,
+        guardrails_service.systeme_de_classification(charger_garde_fous(), avec_complement=True, avec_exercice=True),
+    ):
+        for segment in _EXEMPLE_CITE.split(prompt):
+            mots = _mots(segment)
+            empreintes.update(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1))
+    return frozenset(empreintes)
+
+
+@functools.lru_cache(maxsize=1)
+def _empreintes_avec_exercice() -> frozenset[tuple[str, ...]]:
+    return _empreintes_avec_complement() | _empreintes_exercice()
+
+
 def controle_de_sortie(
-    garde_fous: ConfigGardeFous, secrets: Iterable[str] = (), avec_complement: bool = False
+    garde_fous: ConfigGardeFous, secrets: Iterable[str] = (), avec_complement: bool = False, avec_exercice: bool = False
 ) -> ControleSortie:
     """Contrôles déterministes de la sortie (story 5.7) câblés sur la normalisation de `valider_reecriture` (`_normaliser_mots`,
     `_mots`) et sur les empreintes des prompts système ; le canari est celui du prompt de génération (`reponse_v1.CANARI`).
-    `avec_complement` (story 9.2) : les empreintes des prompts du complément s'ajoutent."""
+    `avec_complement` (story 9.2) : les empreintes des prompts du complément s'ajoutent ; `avec_exercice` (story 9.4, avec
+    `avec_complement`) : celles des prompts de l'exercice aussi."""
     empreintes = _empreintes_avec_complement if avec_complement else _empreintes_prompts
+    if avec_complement and avec_exercice:
+        empreintes = _empreintes_avec_exercice
     return ControleSortie(garde_fous, reponse_v1.CANARI, tuple(secrets), _normaliser_mots, _mots, empreintes)
 
 
@@ -685,6 +750,30 @@ def valider_reecriture_avec_complement(texte: str) -> str:
     if any(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) in empreintes for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1)):
         raise ReecritureSuspecte("Réécriture suspecte")
     return valider_reecriture(texte)
+
+
+def valider_reecriture_avec_exercice(texte: str) -> str:
+    """`valider_reecriture_avec_complement`, plus les fragments des prompts de l'exercice (story 9.4)."""
+    mots = _mots(texte)
+    empreintes = _empreintes_exercice()
+    if any(tuple(mots[i : i + FRAGMENT_PROMPT_MOTS]) in empreintes for i in range(len(mots) - FRAGMENT_PROMPT_MOTS + 1)):
+        raise ReecritureSuspecte("Réécriture suspecte")
+    return valider_reecriture_avec_complement(texte)
+
+
+def autonome_retenue(question_autonome: str, avec_contexte: bool, enonce: str | None) -> str | None:
+    """Question autonome qui sert à la recherche, partagée par le service et les rejeux. Avec contexte : celle du classement,
+    déjà contrôlée. Sans contexte : aucune, sauf sur la voie de l'exercice (`enonce`, story 9.4), où elle nomme les notions du
+    cours à chercher ; elle passe alors le contrôle de la réécriture, et vide, non conforme ou suspecte elle est abandonnée sans
+    faire échouer la demande (la recherche part du début du message)."""
+    if avec_contexte:
+        return question_autonome
+    if enonce is None:
+        return None
+    try:
+        return valider_reecriture_avec_exercice(question_autonome)
+    except SortieNonConforme:  # dont `ReecritureSuspecte`
+        return None
 
 
 def _alphabet(c: str) -> str:
@@ -746,6 +835,7 @@ async def classer(
     traceur: object | None = None,
     *,
     avec_couverture: bool = True,
+    enonce: str | None = None,
 ) -> Classification:
     """Classification ET réécriture de la question en UN appel du petit modèle (`MODELE_PETIT`, 15 s, un nouvel essai), pour
     toute question, avec ou sans contexte (sans contexte, `question_autonome` est ignorée et non validée).
@@ -759,13 +849,20 @@ async def classer(
     ne trouve aucun passage noté au-dessus de 0 ; sinon (couverte, ou contre-vérification indisponible) elle devient `ok`.
     `avec_couverture=False` (régénération, relance : aucun refus ne sera appliqué) : aucune contre-vérification, la classification
     est rendue telle quelle (aucun appel payant inutile).
+
+    Story 9.4, exercice actif : le message est classé ENTIER ; `enonce` (énoncé en cours) est montré par son début, en bloc
+    non fiable. Inactif, `enonce` est ignoré.
     """
     reglages = ports.parametres
+    actif = ports.exercice_actif
     blocs = blocs_de_reecriture(
         contexte,
         question,
         plafond_message=reglages.plafond_message_contexte,
         plafond_resume=reglages.plafond_resume,
+        plafond_question=PLAFOND_NEUTRALISE if actif else LONGUEUR_MAX_ORDINAIRE,
+        enonce=enonce if actif else None,
+        maths=actif,
     )
     # Matières : aucune connue, une classification `hors_cadre` n'a jamais d'effet. Titres : seulement une aide au classement.
     matieres, documents = await asyncio.gather(  # lectures en parallèle, chacune bornée
@@ -773,7 +870,7 @@ async def classer(
     )
     valider = valider_reecriture_avec_intention if reglages.tuteur_conversation else valider_reecriture
     if ports.tuteur_complement:
-        valider = valider_reecriture_avec_complement
+        valider = valider_reecriture_avec_exercice if actif else valider_reecriture_avec_complement
     try:
         # Plafond global = pire cas de l'adaptateur (deux essais de 15 s + Retry-After borné) + marge, configurable.
         classification = await guardrails_service.classer(
@@ -788,13 +885,14 @@ async def classer(
             documents=documents,
             avec_intention=reglages.tuteur_conversation,
             avec_complement=ports.tuteur_complement,
+            avec_exercice=actif,
         )
     except (LLMIndisponible, SortieNonConforme) as exc:
         journal.warning("Classification de la question en échec : %s", type(exc).__name__)
         raise
     if not avec_couverture or not guardrails_service.est_hors_cadre(classification, ports.garde_fous):
         return classification
-    question_de_recherche = classification.question_autonome if contexte.messages else question
+    question_de_recherche = classification.question_autonome if contexte.messages else question[:RECHERCHE_MAX]
     if await verifier_couverture(question_de_recherche, ports, traceur):
         return replace(classification, categorie="ok", niveau=0)  # l'intention est conservée
     return classification
@@ -939,6 +1037,7 @@ async def executer(
     intention: str = "question",
     propre_a_la_classe: bool = False,
     besoin_web: bool = False,
+    enonce: str | None = None,
 ) -> AsyncIterator[EvenementSSE]:
     """Événements de la réponse à `question` ; ne lève rien d'attendu : les pannes sont des événements `erreur`.
 
@@ -947,11 +1046,17 @@ async def executer(
     premier si `avec_analyse` (toute question, `PipelineReel`) ou si une question autonome est fournie. `sujet_sensible` :
     drapeau de la classification, repris dans `fin`. `intention` (story 9.1, interrupteur allumé) : une intention de
     conversation reçoit sa réponse préécrite (voir `_converser`), sans aucune des étapes qui suivent. `propre_a_la_classe` et
-    `besoin_web` (story 9.2) : indications de la classification, sans effet interrupteur du complément éteint."""
+    `besoin_web` (story 9.2) : indications de la classification, sans effet interrupteur du complément éteint. `enonce`
+    (story 9.4) : énoncé en cours ; avec lui, une intention de l'exercice (interrupteur actif) suit la voie du complément, quelles
+    que soient les deux indications."""
     reglages = ports.parametres
     budget_ecarts = [PLAFOND_ECARTS_PAR_QUESTION]
-    question_de_recherche = question
-    voie = _voie(ports.tuteur_complement, propre_a_la_classe, besoin_web)
+    # La recherche, le reclassement et la notation n'utilisent que 2 000 caractères (un énoncé en porte jusqu'à 12 000).
+    question_de_recherche = question[:RECHERCHE_MAX]
+    exercice = None
+    if ports.exercice_actif and intention in INTENTIONS_EXERCICE and enonce:
+        exercice = _Exercice(enonce, intention == "exercice")
+    voie = "complement" if exercice else _voie(ports.tuteur_complement, propre_a_la_classe, besoin_web)
     if avec_analyse or question_autonome is not None:
         yield _evenement("etape", charge(EtapeEvenement(etape="analyse")))
     if question_autonome is not None:
@@ -978,6 +1083,7 @@ async def executer(
         async for evenement in _repondre(
             question, contexte, ports, traceur, "web", [], question_de_recherche, budget_ecarts, etape_aveu=False, sujet_sensible=sujet_sensible,
             voie=voie,
+            exercice=exercice,
         ):
             yield evenement
         return
@@ -1018,6 +1124,7 @@ async def executer(
         async for evenement in _repondre(
             question, contexte, ports, traceur, "web", [], question_de_recherche, budget_ecarts, etape_aveu=False, sujet_sensible=sujet_sensible,
             voie=voie,
+            exercice=exercice,
         ):
             yield evenement
         return
@@ -1069,6 +1176,7 @@ async def executer(
         sujet_sensible=sujet_sensible,
         pages_exclues=pages_ecartees,
         voie=voie,
+        exercice=exercice,
     ):
         yield evenement
 
@@ -1288,9 +1396,19 @@ def _voie(allume: bool, propre_a_la_classe: bool, besoin_web: bool) -> Voie:
     return "web" if besoin_web else "complement"
 
 
-def _prompt_de_generation(voie: Voie, avec_web: bool, avec_images: bool):
-    """Prompt de génération : avec complément `reponse_v9` (images) ou `reponse_v8` ; sinon `reponse_v7` / `reponse_v6`
+@dataclass(frozen=True)
+class _Exercice:
+    """Voie de l'exercice (story 9.4) : `enonce` en cours ; `est_la_question` : le message traité est cet énoncé."""
+
+    enonce: str
+    est_la_question: bool
+
+
+def _prompt_de_generation(voie: Voie, avec_web: bool, avec_images: bool, exercice: bool = False):
+    """Prompt de génération : exercice `reponse_v11` (images) ou `reponse_v10` ; avec complément `reponse_v9` (images) ou `reponse_v8` ; sinon `reponse_v7` / `reponse_v6`
     (images) ou `reponse_v4` / `reponse_v5`, selon qu'il y a des résultats web."""
+    if exercice:
+        return reponse_v11 if avec_images else reponse_v10
     if voie == "complement":
         return reponse_v9 if avec_images else reponse_v8
     if avec_images:
@@ -1312,6 +1430,7 @@ async def _repondre(
     sujet_sensible: bool = False,
     pages_exclues: frozenset[tuple] = frozenset(),  # pages (document, page) dont un passage a été écarté (aucune image)
     voie: Voie = "inchangee",  # story 9.2, voir `_voie`
+    exercice: _Exercice | None = None,  # story 9.4
 ) -> AsyncIterator[EvenementSSE]:
     """Suite du pipeline une fois la décision prise : complément web (`mixte`, `web`), `etape` generation, génération en
     flux, citations, `fin`. `passages` : les passages de cours retenus (vide pour `web`). `etape_aveu` : émettre l'`etape`
@@ -1354,7 +1473,11 @@ async def _repondre(
     images = await charger_images(ports.lire_image, choisir_pages(passages, reglages.images_max, pages_exclues))
     if images:
         _tracer(traceur, "images_jointes", tuple(image.ordre for image in images))  # tracé seulement avec images
-    prompt = _prompt_de_generation(voie, bool(resultats_web), bool(images))
+    prompt = _prompt_de_generation(voie, bool(resultats_web), bool(images), exercice is not None)
+    max_tokens = reglages.max_tokens_generation if exercice is None else ports.exercice_max_tokens
+    derniere_reponse = None
+    if exercice is not None and not exercice.est_la_question:  # story 9.4 : « la suite » repart de la fin de cette réponse
+        derniere_reponse = next((m.contenu for m in reversed(contexte.messages) if m.role == "assistant"), None)
     blocs = blocs_de_donnees(
         passages,
         contexte.resume,
@@ -1364,15 +1487,23 @@ async def _repondre(
         resultats_web=resultats_web,
         plafond_web=reglages.plafond_web,
         plafond_resume=reglages.plafond_resume,
+        enonce=None if exercice is None else exercice.enonce,
+        derniere_reponse=derniere_reponse,
     )
-    question_neutre = question_neutralisee(question)  # story 5.9 : la question ne forge ni faux bloc, ni faux passage, ni balise de rôle
+    if exercice is None:
+        question_neutre = question_neutralisee(question)  # story 5.9 : la question ne forge ni faux bloc, ni faux passage, ni balise de rôle
+    elif exercice.est_la_question:  # story 9.4 : l'énoncé n'est donné qu'une fois, dans son bloc non fiable
+        question_neutre = prompt.DEMANDE_SUR_ENONCE
+    else:  # la demande sur l'énoncé passe entière (réponse proposée à vérifier)
+        question_neutre = question_neutralisee(question[:LONGUEUR_MAX_EXERCICE], PLAFOND_NEUTRALISE, maths=True)
     if voie != "inchangee":  # story 9.2 : aucune donnée non fiable ne porte le marqueur du complément
         blocs, question_neutre = neutraliser_marqueur_complement(blocs), neutraliser_marqueur_complement(question_neutre)
     utilisateur = prompt.message_utilisateur(blocs, question_neutre)
     try:
         try:
             flux, lus = await _ouvrir_generation(
-                ports.llm, prompt.SYSTEME, utilisateur, reglages.delai_premier_jeton, reglages.max_tokens_generation, images
+                ports.llm, prompt.SYSTEME, utilisateur, reglages.delai_premier_jeton, max_tokens, images,
+                retenter_coupure=exercice is None,
             )
         except LLMRefusDefinitif as exc:
             # Une image refusée par le fournisseur (400 : format, taille) ne casse jamais la réponse : UN nouvel essai sans
@@ -1382,14 +1513,15 @@ async def _repondre(
             journal.warning("Génération refusée avec images de pages : nouvel essai sans image")
             images = []
             _tracer(traceur, "images_jointes", ())  # la trace dit ce qui a réellement servi : aucune image
-            prompt = _prompt_de_generation(voie, bool(resultats_web), False)
+            prompt = _prompt_de_generation(voie, bool(resultats_web), False, exercice is not None)
             flux, lus = await _ouvrir_generation(
-                ports.llm, prompt.SYSTEME, utilisateur, reglages.delai_premier_jeton, reglages.max_tokens_generation
+                ports.llm, prompt.SYSTEME, utilisateur, reglages.delai_premier_jeton, max_tokens,
+                retenter_coupure=exercice is None,
             )
     except LLMIndisponible as exc:  # dont LLMRefusDefinitif ; LLMQuotaEpuise : code dédié `IA_CREDIT_EPUISE`
         yield _panne(_code_panne_ia(exc))
         return
-    generation = _Generation()
+    generation = _Generation(coupure_admise=exercice is not None)
     try:
         async with contextlib.aclosing(_diffuser(flux, lus, ports.controle, generation)) as diffusion:
             async for evenement in diffusion:
@@ -1404,7 +1536,7 @@ async def _repondre(
         return
     brut = generation.brut
     production, parties = _produire_reponse(
-        traceur, voie, brut, passages, question_de_recherche, reglages.plafond_passage, resultats_web
+        traceur, voie, _texte_a_produire(generation), passages, question_de_recherche, reglages.plafond_passage, resultats_web
     )
     if production.sources or production.sources_web or production.texte != brut:  # rien d'autre à écrire : aucun événement
         yield EvenementSSE("citations", {}, production)  # événement INTERNE : jamais émis dans le flux
@@ -1447,6 +1579,7 @@ async def _repondre(
             sujet_sensible,
             texte_refuse=refuse,
             voie=voie,
+            exercice=exercice,
         ):
             yield evenement
         return
@@ -1455,7 +1588,33 @@ async def _repondre(
         for evenement in _retrait(motif, decision, web_non_consulte, sujet_sensible):
             yield evenement
         return
+    if exercice is not None:
+        for evenement in _ajouter_phrases(production, parties, generation.coupee):
+            yield evenement
     yield _fin(decision, "ok", web_non_consulte, sujet_sensible)
+
+
+def _texte_a_produire(generation: "_Generation") -> str:
+    """Texte généré ; d'une réponse coupée, sans un début de marqueur resté à la fin."""
+    return retirer_debut_de_marqueur(generation.brut) if generation.coupee else generation.brut
+
+
+def _ajouter_phrases(production: ProductionSources, parties: Parties | None, coupee: bool) -> Iterable[EvenementSSE]:
+    """Phrases fixes de fin d'une réponse sur un exercice qui aboutit (story 9.4), après tous les contrôles : coupure, puis, quand
+    un complément existe, vérification, une seule fois. Elles ferment le texte écrit (donc le complément) et partent en direct dans
+    un dernier `jeton`, suivi de la production à écrire ; un bloc de code resté ouvert est d'abord fermé."""
+    phrases = [PHRASE_COUPURE] if coupee else []
+    complement = "" if parties is None else parties.complement
+    if complement and not complement.endswith(PHRASE_VERIFICATION):
+        phrases.append(PHRASE_VERIFICATION)
+    if not phrases:
+        return ()
+    texte = production.texte.rstrip()
+    suite = f"{cloture_manquante(texte)}\n\n" + "\n\n".join(phrases)
+    return (
+        _evenement("jeton", charge(JetonEvenement(texte=suite))),
+        EvenementSSE("citations", {}, replace(production, texte=texte + suite)),
+    )
 
 
 async def _reprendre(
@@ -1474,6 +1633,7 @@ async def _reprendre(
     *,
     texte_refuse: str,
     voie: Voie = "inchangee",
+    exercice: _Exercice | None = None,
 ) -> AsyncIterator[EvenementSSE]:
     """Régénération UNIQUE d'une Réponse jugée non soutenue (mêmes passages, résultats web, images et numérotation), puis
     TOUS les contrôles de nouveau. `etape` `reprise` d'abord : le client efface le texte affiché et `chat.service` remet à
@@ -1506,17 +1666,23 @@ async def _reprendre(
         retrait, fin = _retrait(MOTIF_SOURCES, decision, web_non_consulte, sujet_sensible)
         return EvenementSSE(retrait.nom, retrait.donnees, PanneDeReprise()), fin
 
-    generation = _Generation()
+    generation = _Generation(coupure_admise=exercice is not None)
     try:
         flux, lus = await _ouvrir_generation(
-            ports.llm, systeme, utilisateur, reglages.delai_premier_jeton, reglages.max_tokens_generation, images
+            ports.llm,
+            systeme,
+            utilisateur,
+            reglages.delai_premier_jeton,
+            reglages.max_tokens_generation if exercice is None else ports.exercice_max_tokens,
+            images,
+            retenter_coupure=exercice is None,
         )
         async with contextlib.aclosing(_diffuser(flux, lus, ports.controle, generation)) as diffusion:
             async for evenement in diffusion:
                 yield evenement
         if not generation.fuite:
             production, parties = _produire_reponse(
-                traceur, voie, generation.brut, passages, question_de_recherche, reglages.plafond_passage, resultats_web
+                traceur, voie, _texte_a_produire(generation), passages, question_de_recherche, reglages.plafond_passage, resultats_web
             )
     except LLMQuotaEpuise:  # crédit du fournisseur épuisé (aucun nouvel essai) : même code qu'à la première génération
         journal.warning("Régénération après refus en échec : crédit du fournisseur d'IA épuisé")
@@ -1579,6 +1745,9 @@ async def _reprendre(
         for evenement in _retrait(motif, decision, web_non_consulte, sujet_sensible):
             yield evenement
         return
+    if exercice is not None:
+        for evenement in _ajouter_phrases(production, parties, generation.coupee):
+            yield evenement
     yield _fin(decision, "ok", web_non_consulte, sujet_sensible)
 
 
@@ -1632,6 +1801,8 @@ class _Generation:
 
     fragments: list[str] = field(default_factory=list)
     fuite: bool = False
+    coupure_admise: bool = False  # story 9.4 : voie de l'exercice, le texte d'un flux arrêté faute de place est gardé
+    coupee: bool = False
 
     @property
     def brut(self) -> str:
@@ -1656,17 +1827,22 @@ async def _diffuser(
 
     retenu = ""
     try:
-        async for fragment in _fragments():
-            if fragment.texte:
-                candidat = retenu + fragment.texte
-                if controle.canari_en_flux(generation.brut, candidat):
-                    generation.fuite = True
-                    return
-                garder = controle.retenue(candidat)
-                libere, retenu = candidat[: len(candidat) - garder], candidat[len(candidat) - garder :]
-                if libere:
-                    generation.fragments.append(libere)
-                    yield _evenement("jeton", charge(JetonEvenement(texte=libere)))
+        try:
+            async for fragment in _fragments():
+                if fragment.texte:
+                    candidat = retenu + fragment.texte
+                    if controle.canari_en_flux(generation.brut, candidat):
+                        generation.fuite = True
+                        return
+                    garder = controle.retenue(candidat)
+                    libere, retenu = candidat[: len(candidat) - garder], candidat[len(candidat) - garder :]
+                    if libere:
+                        generation.fragments.append(libere)
+                        yield _evenement("jeton", charge(JetonEvenement(texte=libere)))
+        except LLMReponseCoupee:
+            if not generation.coupure_admise:
+                raise
+            generation.coupee = True
         if retenu:
             generation.fragments.append(retenu)
             yield _evenement("jeton", charge(JetonEvenement(texte=retenu)))
@@ -1891,8 +2067,12 @@ class PipelineReel:
         self._ports = ports
         self._traceur = traceur  # story 7.3 : `TraceEtapes` de l'évaluation ; `None` (production) : aucun effet
 
-    async def classer(self, question: str, contexte: ContexteSession, *, avec_couverture: bool = True) -> Classification:
-        return await classer(question, contexte, self._ports, self._traceur, avec_couverture=avec_couverture)
+    async def classer(
+        self, question: str, contexte: ContexteSession, *, avec_couverture: bool = True, enonce: str | None = None
+    ) -> Classification:
+        return await classer(
+            question, contexte, self._ports, self._traceur, avec_couverture=avec_couverture, enonce=enonce
+        )
 
     async def executer(self, demande: DemandeReponse) -> AsyncIterator[EvenementSSE]:
         async for evenement in executer(
@@ -1906,6 +2086,7 @@ class PipelineReel:
             intention=demande.intention,
             propre_a_la_classe=demande.propre_a_la_classe,
             besoin_web=demande.besoin_web,
+            enonce=demande.enonce,
         ):
             if evenement.nom == "fin":
                 evenement = _evenement(

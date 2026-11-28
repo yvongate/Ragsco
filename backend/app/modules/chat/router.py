@@ -63,15 +63,18 @@ async def envoyer_question(
     nouvelle réponse liée à la question EXISTANTE, ni nouvelle question ni nouveau titre) -> recherche -> génération. Le
     contexte d'une relance s'arrête avant la question.
     """
+    # Story 9.4, exercice actif : la limite de validation passe à 12 000 caractères (`GET /me`), l'énoncé en cours est lu avec le
+    # contexte, et un long message que le classement ne tient pas pour un exercice est refusé comme avant, rien d'écrit.
     identifiant = sessions_service.lire_identifiant_session(session_id)
     reglages = request.app.state.settings
     pool = request.app.state.pool
-    texte = sessions_service.valider_question(corps.contenu)
+    texte = sessions_service.valider_question(corps.contenu, reglages.longueur_max_question)
     delai = reglages.generation_orpheline_secondes
     async with pool.connection() as connexion:
         async with connexion.transaction():
             await sessions_service.reclasser_generations_expirees(connexion, profil["id"], identifiant, delai)
     rejeu = None
+    etat_enonce = None
     async with pool.connection() as connexion:
         async with connexion.transaction():
             examen = await sessions_service.examiner_envoi(
@@ -83,6 +86,10 @@ async def envoyer_question(
                 contexte = await sessions_service.construire_contexte(
                     connexion, profil["id"], identifiant, reglages.contexte_messages_nombre, examen.question_id
                 )
+                if reglages.exercice_actif:  # story 9.4 : jamais lu sinon (colonne de la migration 0028)
+                    etat_enonce = await sessions_service.etat_enonce(
+                        connexion, profil["id"], identifiant, examen.question_id
+                    )
     if rejeu is not None:
         return service.flux_de_rejeu(rejeu)
     await service.controler_debit(pool, reglages, profil["id"])  # story 5.2 : AVANT la classification et tout appel de modèle
@@ -94,6 +101,7 @@ async def envoyer_question(
         contexte,
         appliquer_refus=examen.genre == "nouveau",  # une relance reprend une question déjà acceptée
         pii_confirmee=corps.pii_confirmee,  # story 5.4 : avertissement vu, jamais conservé
+        etat_enonce=etat_enonce,
     )
     try:
         async with pool.connection() as connexion:
@@ -101,6 +109,8 @@ async def envoyer_question(
                 envoi = await sessions_service.enregistrer_envoi(
                     connexion, profil["id"], identifiant, corps.client_message_id, corps.contenu, delai,
                     reglages.flux_simultanes_max,
+                    reglages.longueur_max_question,
+                    est_enonce=analyse.intention == "exercice",
                 )
                 rejeu = envoi.rejeu  # un envoi identique simultané a abouti entre-temps : même rejeu
     except sessions_service.FluxSimultanesAtteints:  # contrôle atomique (verrou du compte) : rien n'a été écrit
@@ -119,6 +129,7 @@ async def envoyer_question(
         intention=analyse.intention,
         propre_a_la_classe=analyse.propre_a_la_classe,
         besoin_web=analyse.besoin_web,
+        enonce=analyse.enonce,
     )
     return _ouvrir_flux(request, demande)
 
@@ -194,6 +205,14 @@ async def regenerer_reponse(
             preparation = await sessions_service.preparer_regeneration(
                 connexion, profil["id"], identifiant, message, reglages.contexte_messages_nombre
             )
+            etat_enonce = None
+            if reglages.exercice_actif:  # story 9.4 : énoncé en cours jusqu'à la question régénérée
+                etat_enonce = await sessions_service.etat_enonce(
+                    connexion, profil["id"], identifiant, preparation.question_id
+                )
+    # Story 9.4, exercice éteint après coup : une longue question serait tronquée et pourrait remplacer une bonne réponse.
+    if not reglages.exercice_actif and len(preparation.question) > sessions_service.LONGUEUR_MAX_QUESTION:
+        raise sessions_service.question_trop_longue()
     await service.controler_debit(pool, reglages, profil["id"])  # story 5.2 : MÊME compteur que l'envoi d'une question
     # Story 5.1 : la réécriture et `sujet_sensible` sont recalculés par le même appel ; aucun refus de catégorie n'est appliqué
     # (le texte de la question n'a pas changé et a déjà été accepté) : point d'accrochage unique dans `chat.service`.
@@ -204,6 +223,7 @@ async def regenerer_reponse(
         preparation.question,
         preparation.contexte,
         appliquer_refus=False,
+        etat_enonce=etat_enonce,
     )
     delai = reglages.generation_orpheline_secondes
     try:
@@ -226,5 +246,6 @@ async def regenerer_reponse(
         intention=analyse.intention,
         propre_a_la_classe=analyse.propre_a_la_classe,
         besoin_web=analyse.besoin_web,
+        enonce=analyse.enonce,
     )
     return _ouvrir_flux(request, demande)

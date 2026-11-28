@@ -88,6 +88,7 @@ def test_migration_0002_sur_base_peuplee(base_vierge):
         "0025_compteurs.sql",
         "0026_suppression_compte.sql",
         "0027_metadonnees_documents.sql",
+        "0028_enonce_exercice.sql",
     ]
     assert lire(base_vierge, "SELECT DISTINCT role FROM profils") == [("etudiant",)]
     with psycopg.connect(base_vierge, autocommit=True) as c:
@@ -250,6 +251,7 @@ def test_get_me(client, cle_ec, base_migree):
         "role": "etudiant",
         "mode_affichage": "systeme",
         "information_vue": False,
+        "longueur_max_question": 2000,
     }
     assert lire(base_migree[0], "SELECT derniere_connexion FROM profils")[0][0] == avant  # sans écriture
 

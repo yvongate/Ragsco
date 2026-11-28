@@ -22,6 +22,7 @@ from app.modules.admin import service as admin_service  # compteurs d'usage (sto
 from app.modules.admin.evenements import QUESTION, SESSION_CREEE
 from app.modules.chat.blocs import blocs_de_resume  # blocs de données délimités et neutralisés (seul constructeur)
 from app.modules.chat.citations import retirer_marqueurs
+from app.modules.chat.exercice import EtatEnonce
 from app.modules.documents import service as documents_service  # lecture d'Extraits : jamais le repository (AR-3)
 from app.modules.sessions import repository
 from app.modules.sessions.schemas import SourceCitee
@@ -35,7 +36,7 @@ LONGUEUR_MAX_QUESTION = 2000
 LONGUEUR_TITRE = 60
 LONGUEUR_TITRE_MAX = 80  # titre renommé par l'Étudiant (story 4.5), après normalisation
 LONGUEUR_RECHERCHE_MAX = 100  # texte de la recherche (story 4.6), après retrait des espaces de bord
-LONGUEUR_BRUTE_MAX = 8000  # au-delà, refus sans copie ni analyse (la limite utile reste 2 000)
+LONGUEUR_BRUTE_MAX = 8000  # au-delà, refus sans copie ni analyse (limite utile 2 000 ; au moins 4 fois la limite en vigueur)
 STATUTS_FINAUX = frozenset({"ok", "retiree", "interrompue", "erreur"})
 MOTIFS_RETRAIT = frozenset(
     {"sources_insuffisantes", "verification_indisponible", "contenu_non_conforme", "reponse_trop_longue"}
@@ -101,19 +102,24 @@ def _est_visible(caractere: str) -> bool:
     return unicodedata.category(caractere) not in ("Cc", "Cf", "Zs", "Zl", "Zp")
 
 
-def valider_question(contenu: str) -> str:
+def question_trop_longue() -> ErreurApplicative:
+    return ErreurApplicative("QUESTION_TROP_LONGUE", "Question trop longue.", 422)
+
+
+def valider_question(contenu: str, longueur_max: int = LONGUEUR_MAX_QUESTION) -> str:
     """Texte à enregistrer (sans espaces de tête ni de queue) ; validation d'entrée seulement.
 
     Vide, blanc ou sans caractère visible (U+200B, U+FEFF, espaces Unicode…), ou contenant un caractère nul (refusé par Postgres) : `422 REQUETE_INVALIDE`.
-    Plus de 2 000 caractères (après retrait des espaces de bord) : `422 QUESTION_TROP_LONGUE`.
+    Plus de `longueur_max` caractères (après retrait des espaces de bord) : `422 QUESTION_TROP_LONGUE`. `longueur_max` vaut
+    2 000, et 12 000 quand l'exercice apporté est actif (story 9.4 ; après le classement, un long message qui n'en est pas un est refusé).
     """
-    if len(contenu) > LONGUEUR_BRUTE_MAX:
-        raise ErreurApplicative("QUESTION_TROP_LONGUE", "Question trop longue.", 422)
+    if len(contenu) > max(LONGUEUR_BRUTE_MAX, 4 * longueur_max):
+        raise question_trop_longue()
     texte = contenu.strip()
     if "\x00" in texte or not any(_est_visible(c) for c in texte):
         raise ErreurApplicative("REQUETE_INVALIDE", "Requête invalide.", 422)
-    if len(texte) > LONGUEUR_MAX_QUESTION:
-        raise ErreurApplicative("QUESTION_TROP_LONGUE", "Question trop longue.", 422)
+    if len(texte) > longueur_max:
+        raise question_trop_longue()
     return texte
 
 
@@ -306,6 +312,21 @@ async def construire_contexte(
     return ContexteSession(messages=tuple(messages), resume=resume if resume and resume.strip() else None)
 
 
+async def etat_enonce(
+    connexion: AsyncConnection,
+    proprietaire_id: uuid.UUID,
+    session_id: uuid.UUID,
+    question_id: uuid.UUID | None = None,
+) -> EtatEnonce:
+    """Story 9.4 (interrupteur actif seulement : lit la colonne de la migration 0028) : énoncé en cours avant la question
+    traitée, et si cette question, déjà écrite (`question_id`, relance et régénération), est elle-même un énoncé."""
+    lignes = await repository.derniers_enonces(connexion, session_id, proprietaire_id, question_id)
+    est_enonce = bool(question_id is not None and lignes and lignes[0]["id"] == question_id)
+    if est_enonce:
+        lignes = lignes[1:]
+    return EtatEnonce(lignes[0]["contenu"] if lignes else None, est_enonce)
+
+
 async def reclasser_generations_expirees(
     connexion: AsyncConnection, proprietaire_id: uuid.UUID, session_id: uuid.UUID, delai_secondes: float
 ) -> int:
@@ -406,6 +427,8 @@ async def enregistrer_question(
     session_id: uuid.UUID,
     client_message_id: uuid.UUID,
     contenu: str,
+    longueur_max: int = LONGUEUR_MAX_QUESTION,
+    est_enonce: bool = False,
 ) -> QuestionEnregistree:
     """Valide puis crée, dans la transaction de `connexion`, la question et la réponse `en_generation`.
 
@@ -413,14 +436,14 @@ async def enregistrer_question(
     `client_message_id` déjà reçu : `409 REQUETE_INVALIDE`. Toute erreur est levée avant la fin de la
     transaction de l'appelant, qui annule alors tout (aucune ligne, ni `maj_le`, ni titre).
     """
-    texte = valider_question(contenu)
+    texte = valider_question(contenu, longueur_max)
     if not await repository.toucher_session(
         connexion, session_id, proprietaire_id, titre_depuis_question(texte)
     ):
         raise session_introuvable()
     premiere_question = not await repository.session_a_une_question(connexion, session_id, proprietaire_id)  # Session verrouillée ci-dessus
     question_id = await repository.inserer_message_utilisateur(
-        connexion, session_id, proprietaire_id, client_message_id, texte
+        connexion, session_id, proprietaire_id, client_message_id, texte, est_enonce
     )
     if question_id is None:
         # Inatteignable via `enregistrer_envoi` (Session verrouillée, identifiant examiné) : filet de sécurité.
@@ -462,6 +485,8 @@ async def enregistrer_envoi(
     contenu: str,
     delai_reclassement: float,
     flux_max: int | None = None,
+    longueur_max: int = LONGUEUR_MAX_QUESTION,
+    est_enonce: bool = False,
 ) -> EnvoiEnregistre:
     """Écriture d'un envoi (stories 3.1 et 3.13), dans la transaction de `connexion`, Session VERROUILLÉE : deux envois
     simultanés du même `client_message_id` s'exécutent l'un après l'autre et le second voit la génération du premier
@@ -473,8 +498,11 @@ async def enregistrer_envoi(
       `interrompue` masque toutes les réponses antérieures de la question dans la même transaction (hook `invalider_resume`
       compris), comme une régénération (story 3.12) ; l'ancienne réponse `erreur` reste visible tant que la nouvelle n'a pas abouti ;
     - `rejeu` : rien n'est écrit.
+
+    Story 9.4 : `longueur_max` est la limite en vigueur ; `est_enonce` marque la NOUVELLE question comme énoncé (une relance
+    garde ce qui est enregistré).
     """
-    texte = valider_question(contenu)
+    texte = valider_question(contenu, longueur_max)
     if not await repository.verrouiller_session(connexion, session_id, proprietaire_id):
         raise session_introuvable()
     await reclasser_generations_expirees(connexion, proprietaire_id, session_id, delai_reclassement)
@@ -484,7 +512,9 @@ async def enregistrer_envoi(
         return EnvoiEnregistre("rejeu", examen.question_id, examen.reponse_precedente_id, texte, rejeu)
     await exiger_place_de_flux(connexion, proprietaire_id, flux_max, delai_reclassement)  # story 5.2 : atomique
     if examen.genre == "nouveau":
-        question = await enregistrer_question(connexion, proprietaire_id, session_id, client_message_id, texte)
+        question = await enregistrer_question(
+            connexion, proprietaire_id, session_id, client_message_id, texte, longueur_max, est_enonce
+        )
         return EnvoiEnregistre("nouveau", question.message_utilisateur_id, question.message_assistant_id, question.contenu)
     if not await repository.toucher_session_regeneree(connexion, session_id, proprietaire_id):
         raise session_introuvable()  # inatteignable : la Session vient d'être verrouillée

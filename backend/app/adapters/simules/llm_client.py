@@ -226,6 +226,7 @@ class FauxLLMClient:
         *,
         avec_intention: bool = False,
         avec_complement: bool = False,
+        avec_exercice: bool = False,
     ) -> Classification:
         self.appels_reecriture.append((systeme, utilisateur))
         if self.avant_reecriture is not None:
@@ -245,6 +246,7 @@ class FauxLLMClient:
                     valider,
                     avec_intention=avec_intention,
                     avec_complement=avec_complement,
+                    avec_exercice=avec_exercice,
                 )
             except ReecritureSuspecte:
                 raise  # comme l'adaptateur : aucun nouvel essai

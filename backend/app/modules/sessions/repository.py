@@ -34,19 +34,32 @@ async def toucher_session(
     return curseur.rowcount == 1
 
 
+SQL_INSERER_QUESTION = (
+    "INSERT INTO messages (session_id, role, contenu, statut, client_message_id) "
+    "SELECT id, 'utilisateur', %s, 'ok', %s FROM sessions WHERE id = %s AND proprietaire_id = %s "
+    "ON CONFLICT (session_id, client_message_id) WHERE client_message_id IS NOT NULL DO NOTHING "
+    "RETURNING id"
+)
+SQL_INSERER_ENONCE = (  # story 9.4 : même requête, avec la colonne de la migration 0028
+    "INSERT INTO messages (session_id, role, contenu, statut, client_message_id, est_enonce) "
+    "SELECT id, 'utilisateur', %s, 'ok', %s, true FROM sessions WHERE id = %s AND proprietaire_id = %s "
+    "ON CONFLICT (session_id, client_message_id) WHERE client_message_id IS NOT NULL DO NOTHING "
+    "RETURNING id"
+)
+
+
 async def inserer_message_utilisateur(
     connexion: AsyncConnection,
     session_id: uuid.UUID,
     proprietaire_id: uuid.UUID,
     client_message_id: uuid.UUID,
     contenu: str,
+    est_enonce: bool = False,
 ) -> uuid.UUID | None:
-    """Question `ok` ; None si ce `client_message_id` existe déjà dans la Session (aucune ligne créée)."""
+    """Question `ok` ; None si ce `client_message_id` existe déjà dans la Session (aucune ligne créée). `est_enonce` (story
+    9.4, interrupteur actif seulement) : la colonne de la migration 0028 n'est nommée que lorsqu'il est vrai."""
     curseur = await connexion.execute(
-        "INSERT INTO messages (session_id, role, contenu, statut, client_message_id) "
-        "SELECT id, 'utilisateur', %s, 'ok', %s FROM sessions WHERE id = %s AND proprietaire_id = %s "
-        "ON CONFLICT (session_id, client_message_id) WHERE client_message_id IS NOT NULL DO NOTHING "
-        "RETURNING id",
+        SQL_INSERER_ENONCE if est_enonce else SQL_INSERER_QUESTION,
         (contenu, client_message_id, session_id, proprietaire_id),
     )
     ligne = await curseur.fetchone()
@@ -607,6 +620,24 @@ async def derniers_messages_ok(
         return None
     resume = lignes[0]["resume"]
     return [{**ligne, "resume": resume} for ligne in lignes if ligne["role"] is not None]
+
+
+async def derniers_enonces(
+    connexion: AsyncConnection,
+    session_id: uuid.UUID,
+    proprietaire_id: uuid.UUID,
+    jusqu_au_message_id: uuid.UUID | None = None,
+) -> list[dict]:
+    """Les deux derniers messages `est_enonce` (story 9.4, migration 0028) de la Session du propriétaire, du plus récent au plus
+    ancien ; `jusqu_au_message_id` (question déjà écrite) : jusqu'à ce message INCLUS. Appelée seulement interrupteur actif."""
+    curseur = await connexion.execute(
+        "SELECT m.id, m.contenu FROM messages m JOIN sessions s ON s.id = m.session_id "
+        "WHERE m.session_id = %s AND s.proprietaire_id = %s AND m.est_enonce "
+        "AND (%s::uuid IS NULL OR m.rang <= (SELECT q.rang FROM messages q WHERE q.id = %s::uuid AND q.session_id = s.id)) "
+        "ORDER BY m.rang DESC LIMIT 2",
+        (session_id, proprietaire_id, jusqu_au_message_id, jusqu_au_message_id),
+    )
+    return await curseur.fetchall()
 
 
 async def message_assistant_pour_action(

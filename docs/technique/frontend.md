@@ -79,3 +79,8 @@ curseur d'écriture passe sur le bloc. `Reponse` reçoit `aboutie` (statut `ok` 
 masqué ; vrai sans partie cours, « Vos cours ne traitent pas ce point. » précède le bloc. « Copier » écrit la partie cours, une ligne
 vide, le titre, la mention puis le complément ; la sélection de repli va jusqu'à la fin du bloc. Une réponse sans `[[` est rendue
 telle quelle. Textes dans `lib/messages/reponse.ts` ; contrastes déjà couverts par `tests/contraste.test.mjs` (aucune couleur nouvelle).
+
+Longueur d'une question (story 9.4) : le compositeur lit `longueur_max_question` du profil en cache (`GET /api/v1/me` ; absente : 2 000).
+Le compteur apparaît à 80 % de la limite. Avec 12 000, la saisie reste possible au-delà de 2 000 sans avertissement d'erreur ; si le serveur
+refuse un long message qui n'est pas un exercice (`QUESTION_TROP_LONGUE`), le message affiché est celui du refus à 2 000 caractères et la
+saisie est conservée.

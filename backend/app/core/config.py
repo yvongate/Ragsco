@@ -230,6 +230,21 @@ class Settings(BaseSettings):
     # compléter les cours après le marqueur `[[HORS_COURS]]` (`reponse_v8`, `reponse_v9`), sans recherche web.
     # Éteint (défaut) : prompts, schémas, appels et comportement d'avant. Activation prévue à la story 9.7.
     tuteur_complement: bool = False
+    # Exercice apporté par l'étudiant (story 9.4) : sans effet si `tuteur_complement` est éteint (voir `exercice_actif`). Actif, un
+    # énoncé collé (12 000 caractères au plus) devient l'énoncé en cours de la Session (`classification_question_v6`,
+    # `reponse_v10`, `reponse_v11`, migration 0028 requise). Éteint (défaut) : comportement d'avant, base sans 0028 comprise.
+    tuteur_exercice: bool = False
+    exercice_max_tokens: int = Field(default=6000, ge=100)  # borne de la génération sur la voie de l'exercice
+
+    @property
+    def exercice_actif(self) -> bool:
+        """Les deux interrupteurs sont allumés : la voie de l'exercice existe."""
+        return self.tuteur_complement and self.tuteur_exercice
+
+    @property
+    def longueur_max_question(self) -> int:
+        """Longueur maximale d'un message, avant le classement (exposée par `/api/v1/me`)."""
+        return 12000 if self.exercice_actif else 2000
 
     @property
     def origines_cors(self) -> list[str]:

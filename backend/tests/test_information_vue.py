@@ -73,6 +73,7 @@ def test_migration_0004_sur_base_peuplee(base_vierge):
         "0025_compteurs.sql",
         "0026_suppression_compte.sql",
         "0027_metadonnees_documents.sql",
+        "0028_enonce_exercice.sql",
     ]
     assert lire(base_vierge, "SELECT DISTINCT information_vue_le FROM profils") == [(None,)]
     colonne = lire(

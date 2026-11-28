@@ -1109,6 +1109,8 @@ export interface components {
             id: string;
             /** Information Vue */
             information_vue: boolean;
+            /** Longueur Max Question */
+            longueur_max_question?: number;
             /**
              * Mode Affichage
              * @enum {string}

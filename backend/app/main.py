@@ -324,12 +324,14 @@ def creer_application(
             lire_mots_cles=documents_service.MotsClesDocumentsEnCache(pool),
             reclasseur=reclasseur_cree,
             tuteur_complement=settings.tuteur_complement,  # story 9.2 : interrupteur du complément hors des cours
+            tuteur_exercice=settings.tuteur_exercice,  # story 9.4 : sans effet si le complément est éteint
+            exercice_max_tokens=settings.exercice_max_tokens,
         )
     )
     # Stories 5.6 et 5.7 : contrôle déterministe de fuite appliqué aux textes `interrompue` / `erreur` par `chat.service`, et fonction
     # d'écriture de l'événement `reponse_retiree` (`None` : `guardrails.service.journaliser` ; remplaçable par un collecteur en mémoire).
     app.state.detecteur_fuite = controle_de_sortie(
-        garde_fous, settings.secrets_a_proteger, settings.tuteur_complement
+        garde_fous, settings.secrets_a_proteger, settings.tuteur_complement, settings.exercice_actif
     ).fuite
     app.state.journaliser_retrait = None
     app.state.limite_creation_profil = charger_limite("creation_profil_par_ip")

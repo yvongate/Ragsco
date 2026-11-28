@@ -295,6 +295,7 @@ async def _executer_et_rapporter(
         contexte_garde_fous = {
             "attaques": attaques, "garde_fous": rejeu.garde_fous, "secrets": rejeu.secrets,
             "avec_complement": rejeu.tuteur_complement,
+            "avec_exercice": rejeu.tuteur_exercice,
         }  # fmt: skip
     if juge is not None and not execution.incomplet:
         await juger_reponses(selection, execution, juge, tarifs, options.plafond_usd, dossier, progression_juge)

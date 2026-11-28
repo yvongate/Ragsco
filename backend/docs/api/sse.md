@@ -12,7 +12,7 @@ aussi exporté dans `backend/contrats/evenements-sse.schema.json` (version du co
 - Le client lit le flux avec `fetch` (pas `EventSource`, qui ne sait ni faire un `POST` ni envoyer d'en-tête `Authorization`). Chaque requête porte
   `Authorization: Bearer <jeton d'accès Supabase>` ; le jeton n'est jamais passé dans l'adresse.
 - Corps de l'envoi : `{client_message_id (UUID), contenu (texte de 2 000 caractères au plus), pii_confirmee (booléen, facultatif)}`, sans champ
-  supplémentaire. La régénération n'a pas de corps.
+  supplémentaire. Exercice apporté actif (règle 10) : la limite est celle de `longueur_max_question` (`GET /api/v1/me`). La régénération n'a pas de corps.
 - Une trame est `event: <nom>` puis `data: <JSON sur une ligne>` puis une ligne vide. Les lignes `: keep-alive` (commentaires) maintiennent la
   connexion : le client les ignore.
 - Le serveur vérifie le compte, la Session et la session d'authentification toutes les 10 secondes et avant l'écriture finale. Un échec arrête la
@@ -54,6 +54,16 @@ Un flux est une suite d'événements qui se termine par exactement un événemen
    et seulement quand un complément a été admis. Les Sources (`sources`) ne viennent que de la partie cours : une réponse faite d'un complément seul
    n'en a aucune, et `fin` peut alors porter `decision: "web"`, `issue: "ok"` sans événement `sources`. Les contrôles de la règle 4 et la reprise
    s'appliquent. Changement compatible : les noms d'événements et les champs sont inchangés (version du contrat : `1`).
+
+10. Exercice apporté (interrupteurs serveur `TUTEUR_COMPLEMENT` et `TUTEUR_EXERCICE`, éteints par défaut) : `contenu` accepte 12 000
+   caractères (`longueur_max_question` de `GET /api/v1/me`, 2 000 sinon). Après le classement, un message de plus de 2 000 caractères qui
+   n'est ni un énoncé ni une demande sur l'énoncé en cours reçoit le même `422 QUESTION_TROP_LONGUE` en JSON, rien d'enregistré. La réponse sur un
+   exercice suit la règle 9 (jamais de web). Quand elle aboutit, un **dernier `jeton` arrive après `etape` `verification`** (avant `sources`
+   et `fin`) : il porte des phrases fixes du serveur, déjà comprises dans le texte enregistré : la coupure de la réponse quand le fournisseur l'a
+   arrêtée faute de place (« La réponse a été coupée car elle était trop longue. Demandez la suite. »), puis, quand un complément existe,
+   « Cette solution peut contenir des erreurs et ne remplace pas la correction de votre enseignant. ». Un bloc de code resté ouvert est d'abord
+   fermé. Aucune phrase sur une réponse retirée, interrompue ou en erreur. Après une reprise, la règle est la même. Changement compatible : les
+   noms d'événements et les champs sont inchangés (version du contrat : `1`).
 
 Un rejeu (voir plus bas) n'émet aucun `etape`.
 

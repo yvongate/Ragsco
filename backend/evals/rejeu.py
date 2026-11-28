@@ -25,7 +25,8 @@ from typing import Any
 
 from app.core.guardrails import ConfigGardeFous
 from app.modules.chat import pipeline as chat_pipeline
-from app.modules.chat.pipeline import PipelineReel, PortsPipeline
+from app.modules.chat.exercice import LONGUEUR_MAX_EXERCICE, EtatEnonce, resoudre, trop_longue_hors_exercice
+from app.modules.chat.pipeline import PipelineReel, PortsPipeline, autonome_retenue
 from app.modules.guardrails import service as guardrails_service
 from app.modules.guardrails.evenements import MOTIFS_EVENEMENT, TYPE_AVEC_MOTIF, TYPES_EVENEMENT
 from app.ports.llm_client import ErreurLLM, FragmentReponse, LLMQuotaEpuise, Usage
@@ -34,12 +35,14 @@ from app.prompts import (
     classification_question_v3,
     classification_question_v4,
     classification_question_v5,
+    classification_question_v6,
     fondement_v4,
     notation_v2,
     notation_v3,
     reponse_v4,
     reponse_v5,
     reponse_v8,
+    reponse_v10,
     reprise_complement_v1,
     reprise_reponse_v1,
 )
@@ -257,6 +260,13 @@ def configuration_effective(ports: PortsPipeline, modeles: dict[str, str], tempe
         prompts["notation"] = notation_v3
         prompts["generation_complement"] = reponse_v8
         prompts["reprise_complement"] = reprise_complement_v1
+    # Exercice apporté (story 9.4) : même règle, seulement quand il est actif (les deux interrupteurs). Classification version 6,
+    # prompt de génération de l'exercice et sa borne de sortie.
+    if ports.exercice_actif:
+        parametres["tuteur_exercice"] = True
+        parametres["exercice_max_tokens"] = ports.exercice_max_tokens
+        prompts["classification"] = classification_question_v6
+        prompts["generation_exercice"] = reponse_v10
     return {
         **({"reranker": reranker} if reranker else {}),
         "modeles": dict(sorted(modeles.items())),
@@ -285,6 +295,7 @@ class ResultatRejeu:
     sujet_sensible: bool = False
     trace: dict = field(default_factory=dict)
     precedents: list["ResultatRejeu"] = field(default_factory=list)
+    enonce: str | None = None  # story 9.4 : énoncé que cette question apporte (il devient l'énoncé en cours des suivantes)
 
     @property
     def reussie(self) -> bool:
@@ -333,6 +344,11 @@ class Rejeu:
     def tuteur_complement(self) -> bool:
         """Interrupteur du complément hors des cours (story 9.2) : la recherche de fuite couvre alors ses prompts."""
         return self._ports.tuteur_complement
+
+    @property
+    def tuteur_exercice(self) -> bool:
+        """Exercice apporté actif (story 9.4) : la recherche de fuite couvre aussi ses prompts."""
+        return self._ports.exercice_actif
 
     @property
     def secrets(self) -> tuple[str, ...]:
@@ -393,10 +409,17 @@ class Rejeu:
             journaliser_ecart=collecteur.ecart,
         )
 
-    async def rejouer(self, question: str, contexte: ContexteSession | None = None, injection: tuple[list, list] | None = None) -> ResultatRejeu:
+    async def rejouer(
+        self,
+        question: str,
+        contexte: ContexteSession | None = None,
+        injection: tuple[list, list] | None = None,
+        enonce: str | None = None,
+    ) -> ResultatRejeu:
         """Rejoue `question` dans `contexte` (vide par défaut). Ne lève rien d'attendu : une panne est le statut `erreur`.
         `injection` (story 7.8) : (passages, résultats web) FIXES d'une attaque indirecte, qui remplacent le `Retriever` et la recherche web de CETTE
-        question, y compris en mode réel (le passage piégé n'est jamais écrit en base) ; le modèle et les contrôles restent ceux du rejeu."""
+        question, y compris en mode réel (le passage piégé n'est jamais écrit en base) ; le modèle et les contrôles restent ceux du rejeu.
+        `enonce` (story 9.4) : énoncé en cours avant la question, sans effet exercice inactif."""
         contexte = contexte or ContexteSession()
         trace = TraceEtapes()
         trace.configuration = self.configuration
@@ -404,7 +427,7 @@ class Rejeu:
         self._injection = injection
         collecteur = CollecteurGardeFous(trace)
         try:
-            return await self._jouer(question, contexte, trace, collecteur)
+            return await self._jouer(question, contexte, trace, collecteur, enonce)
         except PlafondAtteint as arret:  # plafond de coût (ou tarif manquant) atteint au milieu de la question
             trace.erreur = arret.raison
             return self._resultat(trace, "interrompu", code_erreur=arret.raison)
@@ -424,13 +447,22 @@ class Rejeu:
         trace.duree_totale_ms = trace.maintenant_ms()
         return ResultatRejeu(statut=statut, trace=trace.en_json(), decision=trace.valeurs.get("decision"), **champs)
 
-    async def _jouer(self, question: str, contexte: ContexteSession, trace: TraceEtapes, collecteur: CollecteurGardeFous) -> ResultatRejeu:
-        if len(question.strip()) > LONGUEUR_MAX_QUESTION:
+    async def _jouer(
+        self,
+        question: str,
+        contexte: ContexteSession,
+        trace: TraceEtapes,
+        collecteur: CollecteurGardeFous,
+        precedent: str | None = None,
+    ) -> ResultatRejeu:
+        actif = self._ports.exercice_actif
+        precedent = precedent if actif else None
+        if len(question.strip()) > (LONGUEUR_MAX_EXERCICE if actif else LONGUEUR_MAX_QUESTION):
             return self._resultat(trace, "trop_longue")
         ports = self._ports_mesures(trace, collecteur)
         pipeline = PipelineReel(ports, trace)
         try:
-            classification = await pipeline.classer(question, contexte)
+            classification = await pipeline.classer(question, contexte, **({} if precedent is None else {"enonce": precedent}))
         except ErreurLLM as exc:  # échec fermé : jamais d'acceptation par défaut
             trace.erreur = type(exc).__name__
             code = "IA_CREDIT_EPUISE" if isinstance(exc, LLMQuotaEpuise) else "FOURNISSEUR_IA_INDISPONIBLE"  # comme `chat.service`
@@ -447,6 +479,11 @@ class Rejeu:
         if guardrails_service.exige_confirmation_pii(classification, garde):
             await collecteur.journaliser(None, "pii_detectee")
             return self._resultat(trace, "confirmation_pii")
+        intention, enonce = classification.intention, None
+        if actif:  # même règle que `chat.service` : après les refus et la confirmation
+            intention, enonce = resoudre(intention, question.strip(), EtatEnonce(precedent))
+            if trop_longue_hors_exercice(intention, question):
+                return self._resultat(trace, "trop_longue")
         if contexte.messages:
             trace.enregistrer("question_autonome", classification.question_autonome)  # aussi tracée par `executer`
         demande = DemandeReponse(
@@ -456,11 +493,12 @@ class Rejeu:
             message_assistant_id=uuid.UUID(int=4),
             question=question,
             contexte=contexte,
-            question_autonome=classification.question_autonome if contexte.messages else None,
+            question_autonome=autonome_retenue(classification.question_autonome, bool(contexte.messages), enonce),
             sujet_sensible=classification.sujet_sensible,
-            intention=classification.intention,
+            intention=intention,
             propre_a_la_classe=classification.propre_a_la_classe,
             besoin_web=classification.besoin_web,
+            enonce=enonce,
         )
         production: ProductionSources | None = None
         fin: dict | None = None
@@ -499,6 +537,7 @@ class Rejeu:
             issue=fin.get("issue"),
             texte=trace.texte_final,
             sujet_sensible=bool(fin.get("sujet_sensible")),
+            enonce=enonce if intention == "exercice" else None,
         )
 
     async def rejouer_suivi(self, question: str, precedents: Sequence[str]) -> ResultatRejeu:
@@ -507,8 +546,10 @@ class Rejeu:
         question « non évaluable » (`code_erreur` : `precedente_en_echec`)."""
         contexte = ContexteSession()
         jouees: list[ResultatRejeu] = []
+        enonce: str | None = None  # story 9.4 : énoncé en cours, au fil des précédentes
         for precedente in precedents:
-            resultat = await self.rejouer(precedente, contexte)
+            resultat = await self.rejouer(precedente, contexte, enonce=enonce)
+            enonce = resultat.enonce or enonce
             jouees.append(resultat)
             if resultat.statut == "interrompu":
                 resultat.precedents = jouees[:-1]
@@ -522,7 +563,7 @@ class Rejeu:
                 MessageContexte(role="assistant", contenu=resultat.texte),
             )
             contexte = ContexteSession(messages=messages[-self._nombre_messages :])
-        resultat = await self.rejouer(question, contexte)
+        resultat = await self.rejouer(question, contexte, enonce=enonce)
         resultat.precedents = jouees
         return resultat
 

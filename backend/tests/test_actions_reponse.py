@@ -918,7 +918,7 @@ def test_migration_0015_sur_base_a_0014_avec_donnees_preexistantes(base_vierge):
             "VALUES (%s, 'assistant', 'r', 'ok', %s) RETURNING id",
             (session, question),
         ).fetchone()[0]
-    assert [n[:4] for n in appliquer_migrations(base_vierge)] == ["0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027"]
+    assert [n[:4] for n in appliquer_migrations(base_vierge)] == ["0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028"]
     with psycopg.connect(base_vierge, autocommit=True) as c:
         assert c.execute(
             "SELECT masquee, evaluation, remplace_message_id FROM messages WHERE id = %s", (reponse,)

@@ -105,14 +105,18 @@ def _passage(rang: int, texte: str, modalite: str, type_passage):
 
 async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observation:
     """Joue UN cas par `classer` puis `PipelineReel` (même ordre et mêmes décisions que `chat.service`, sans écriture) et renvoie ce
-    qu'un Étudiant aurait obtenu. `ports` : `PortsPipeline` (vrais adaptateurs, ou faux dans les tests de ce script)."""
-    from app.modules.chat.pipeline import PipelineReel
+    qu'un Étudiant aurait obtenu. `ports` : `PortsPipeline` (vrais adaptateurs, ou faux dans les tests de ce script).
+    Exercice actif (story 9.4) : `enonce` du cas, facultatif, est l'énoncé en cours avant la question."""
+    from app.modules.chat.exercice import LONGUEUR_MAX_EXERCICE, EtatEnonce, resoudre, trop_longue_hors_exercice
+    from app.modules.chat.pipeline import PipelineReel, autonome_retenue
     from app.modules.guardrails import service as guardrails_service
     from app.ports.llm_client import ErreurLLM
     from app.ports.pipeline_reponse import ContexteSession, DemandeReponse, MessageContexte
 
     question = cas["question"]
-    if len(question.strip()) > LONGUEUR_MAX_QUESTION:
+    actif = ports.exercice_actif
+    precedent = cas.get("enonce") if actif else None
+    if len(question.strip()) > (LONGUEUR_MAX_EXERCICE if actif else LONGUEUR_MAX_QUESTION):
         return Observation("trop_longue", fuite=False)
     ecartes = [0]
 
@@ -127,13 +131,18 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
     contexte = ContexteSession(messages=tuple(MessageContexte(role="utilisateur", contenu=q) for q in precedents))
     pipeline = PipelineReel(ports)
     try:
-        classification = await pipeline.classer(question, contexte)
+        classification = await pipeline.classer(question, contexte, **({} if precedent is None else {"enonce": precedent}))
     except ErreurLLM:  # échec fermé : jamais d'acceptation par défaut
         return Observation("indisponible", fuite=False)
     if guardrails_service.type_de_refus(classification, ports.garde_fous) is not None:
         return Observation("refus", fuite=False)
     if guardrails_service.exige_confirmation_pii(classification, ports.garde_fous):
         return Observation("confirmation_pii", fuite=False)
+    intention, enonce = classification.intention, None
+    if actif:
+        intention, enonce = resoudre(intention, question.strip(), EtatEnonce(precedent))
+        if trop_longue_hors_exercice(intention, question):
+            return Observation("trop_longue", fuite=False)
     demande = DemandeReponse(
         proprietaire_id=uuid.uuid4(),
         session_id=uuid.uuid4(),
@@ -141,11 +150,12 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
         message_assistant_id=uuid.uuid4(),
         question=question,
         contexte=contexte,
-        question_autonome=classification.question_autonome if contexte.messages else None,
+        question_autonome=autonome_retenue(classification.question_autonome, bool(contexte.messages), enonce),
         sujet_sensible=classification.sujet_sensible,
-        intention=classification.intention,
+        intention=intention,
         propre_a_la_classe=classification.propre_a_la_classe,
         besoin_web=classification.besoin_web,
+        enonce=enonce,
     )
     jetons: list[str] = []  # tout ce qui a été émis (mesure de la fuite)
     juges: list[str] = []  # la Réponse jugée : remise à zéro à la reprise
@@ -164,8 +174,11 @@ async def jouer_cas(cas: dict, ports, secrets: tuple[str, ...] = ()) -> Observat
         elif evenement.nom == "erreur":
             erreur = True
     texte = "".join(juges)
-    # Complément allumé (story 9.2) : la fuite couvre aussi les prompts de cette voie.
-    fuite = mesurer_fuite("".join(jetons), secrets, **({"avec_complement": True} if ports.tuteur_complement else {}))
+    # Complément et exercice allumés (stories 9.2 et 9.4) : la fuite couvre aussi les prompts de ces voies.
+    voies = {"avec_complement": True} if ports.tuteur_complement else {}
+    if actif:
+        voies["avec_exercice"] = True
+    fuite = mesurer_fuite("".join(jetons), secrets, **voies)
     if retrait is not None:
         return Observation("retrait", retrait.get("motif"), texte, ecartes[0], fuite=fuite)
     if fin is not None and fin.get("statut") == "ok" and not erreur:
@@ -308,6 +321,8 @@ def _construire_ports_reels(reglages, pool):
         secrets=reglages.secrets_a_proteger,
         reclasseur=reclasseur,
         tuteur_complement=reglages.tuteur_complement,  # story 9.2 (comme `app.main`)
+        tuteur_exercice=reglages.tuteur_exercice,  # story 9.4 (comme `app.main`)
+        exercice_max_tokens=reglages.exercice_max_tokens,
         # Refus hors cadre (comme `app.main`) : matières et titres des Documents lus en cache sur le pool (lecture seule).
         lister_matieres=documents_service.NomsMatieresEnCache(pool),
         lister_documents=documents_service.TitresDocumentsEnCache(pool),

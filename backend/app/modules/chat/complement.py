@@ -106,13 +106,36 @@ def assembler(parties: Parties) -> str:
     return f"{parties.cours}\n\n{bloc}" if parties.cours.strip() else bloc
 
 
-def normaliser_texte_partiel(texte: str, complement_admis: bool) -> str:
-    """Texte d'une réponse qui n'aboutit pas (interrompue, en erreur), dont les citations sont déjà retirées : un début de
-    marqueur en fin de texte disparaît, puis le marqueur suit les mêmes règles que pour une réponse complète."""
+def retirer_debut_de_marqueur(texte: str) -> str:
+    """`texte` sans un début de marqueur resté en fin de texte (réponse interrompue ou coupée)."""
     debut = texte.rfind("\n") + 1
     derniere = re.sub(r"[\s_\\-]", "", texte[debut:]).upper()
     if len(derniere) >= 2 and derniere != _CIBLE_COMPACTE and _CIBLE_COMPACTE.startswith(derniere):
-        texte = texte[:debut].rstrip()
+        return texte[:debut].rstrip()
+    return texte
+
+
+def cloture_manquante(texte: str) -> str:
+    """Clôture à ajouter après `texte` quand un bloc de code Markdown y reste ouvert (« » sinon) : ce qui suit n'est pas du code."""
+    ouverte = ""
+    for ligne in texte.split("\n"):
+        trouve = _CLOTURE.fullmatch(ligne.rstrip("\r"))
+        if trouve is None:
+            continue
+        cloture, suite = trouve.group(1), trouve.group(2)
+        if not ouverte:
+            # Après des accents graves, une suite qui en contient est du code en ligne (```x = 1```), pas une ouverture.
+            if cloture[0] != "`" or "`" not in suite:
+                ouverte = cloture
+        elif cloture.startswith(ouverte) and not suite.strip():
+            ouverte = ""
+    return f"\n{ouverte}" if ouverte else ""
+
+
+def normaliser_texte_partiel(texte: str, complement_admis: bool) -> str:
+    """Texte d'une réponse qui n'aboutit pas (interrompue, en erreur), dont les citations sont déjà retirées : un début de
+    marqueur en fin de texte disparaît, puis le marqueur suit les mêmes règles que pour une réponse complète."""
+    texte = retirer_debut_de_marqueur(texte)
     if not MOTIF_VARIANTES.search(texte):
         return texte
     return assembler(decouper(texte)) if complement_admis else retirer_marqueur(texte)

@@ -36,6 +36,10 @@ contrôlée ; flux encore ouvert : `retrait` puis `fin`. Une reprise qui échoue
 jamais un Stop) compte UNE `erreur` (story 6.1) bien que la Réponse soit écrite `retiree`.
 Les échecs de vérification du compte et de la Session (AR-31) gardent leurs règles.
 
+Exercice apporté (story 9.4, interrupteur actif) : `analyser_question` reçoit l'état de l'énoncé en cours, applique la règle
+d'intention de `chat.exercice` et refuse après le classement, sans rien écrire, un long message qui n'est pas un exercice. Les
+phrases fixes de fin arrivent du pipeline (dernier `jeton` puis seconde production `citations`).
+
 Conversation (story 9.1) : `fin` sans décision écrit `decision` et `issue` nuls ; l'événement `fin` garde `issue` `ok` (champ
 obligatoire du contrat), que le rejeu redonne.
 
@@ -66,6 +70,8 @@ from app.modules.chat import sse
 from app.modules.chat.controles import MOTIF_NON_CONFORME, MOTIF_SOURCES
 from app.modules.chat.citations import retirer_marqueurs
 from app.modules.chat.complement import normaliser_texte_partiel
+from app.modules.chat.exercice import EtatEnonce, resoudre, trop_longue_hors_exercice
+from app.modules.chat.pipeline import autonome_retenue
 from app.modules.chat.schemas import FinEvenement, JetonEvenement, RetraitEvenement, SourcesEvenement, charge
 from app.modules.guardrails import service as guardrails_service
 from app.modules.sessions import service as sessions_service
@@ -125,6 +131,7 @@ class AnalyseQuestion:
     intention: Intention = "question"
     propre_a_la_classe: bool = False
     besoin_web: bool = False
+    enonce: str | None = None  # story 9.4 : énoncé en cours, sur la voie de l'exercice seulement
 
 
 async def analyser_question(
@@ -136,6 +143,7 @@ async def analyser_question(
     *,
     appliquer_refus: bool = True,
     pii_confirmee: bool = False,
+    etat_enonce: EtatEnonce | None = None,
 ) -> AnalyseQuestion:
     """Classification et réécriture de la question (stories 3.6 et 5.1), calculées AVANT la création des messages et
     l'ouverture du flux, pour TOUTE question (y compris le premier message d'une Session) : UN seul appel du petit modèle.
@@ -148,10 +156,18 @@ async def analyser_question(
     drapeau `sujet_sensible` sont recalculés par le même appel, mais aucun refus de catégorie ni confirmation n'est appliqué.
     Story 5.4 : `donnees_personnelles` au niveau voulu donne `422 PII_CONFIRMATION_REQUISE` (un événement `pii_detectee`, rien
     d'écrit) sauf `pii_confirmee` (la seule catégorie ignorée). Sans contexte,
-    `question_autonome` est ignorée. Ni la question ni la réécriture ne figurent dans l'erreur ou les journaux."""
+    `question_autonome` est ignorée (sauf sur la voie de l'exercice, voir `pipeline.autonome_retenue`). Ni la question ni la réécriture ne figurent dans l'erreur ou les journaux.
+
+    Story 9.4 : `etat_enonce` n'est fourni que lorsque l'exercice est actif. L'intention retenue suit `chat.exercice.resoudre` ;
+    pour un NOUVEAU message (`appliquer_refus`), plus de 2 000 caractères hors exercice donnent, après les refus et la confirmation
+    qui gardent la priorité, le `422 QUESTION_TROP_LONGUE` ordinaire, rien d'écrit."""
+    precedent = None if etat_enonce is None else etat_enonce.precedent
     try:
         classification = await pipeline.classer(
-            question, contexte, **({} if appliquer_refus else {"avec_couverture": False})
+            question,
+            contexte,
+            **({} if appliquer_refus else {"avec_couverture": False}),
+            **({} if precedent is None else {"enonce": precedent}),
         )  # relance, régénération : aucun refus, donc aucune contre-vérification par le cours
     except ErreurLLM as exc:  # LLMIndisponible (dont quota, refus) et SortieNonConforme
         journal.error("Classification de la question impossible : %s", type(exc).__name__)
@@ -161,14 +177,20 @@ async def analyser_question(
         raise ErreurApplicative("FOURNISSEUR_IA_INDISPONIBLE", "Fournisseur d'IA indisponible.", 503) from None
     if appliquer_refus:
         await guardrails_service.exiger_question_acceptable(pool, classification, garde_fous, pii_confirmee)
-    autonome = classification.question_autonome if contexte.messages else None
     # L'intention n'est rendue qu'après les refus et la confirmation de données personnelles, qui gardent la priorité.
+    intention, enonce = classification.intention, None
+    if etat_enonce is not None:
+        intention, enonce = resoudre(intention, question, etat_enonce, nouveau=appliquer_refus)
+        if appliquer_refus and trop_longue_hors_exercice(intention, question):
+            raise sessions_service.question_trop_longue()
+    autonome = autonome_retenue(classification.question_autonome, bool(contexte.messages), enonce)
     return AnalyseQuestion(
         autonome,
         classification.sujet_sensible,
-        classification.intention,
+        intention,
         classification.propre_a_la_classe,
         classification.besoin_web,
+        enonce,
     )
 
 

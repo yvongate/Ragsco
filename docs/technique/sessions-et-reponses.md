@@ -141,6 +141,46 @@ Réponse refusée est écrite `retiree` vide puis ce même code est émis) ; éc
   direct seulement, elles resteraient visibles jusqu'au rechargement. Quand le complément n'est pas admis (le serveur retire alors le
   marqueur du texte enregistré), un marqueur écrit malgré tout par le modèle ouvrirait un bloc en direct, absent au rechargement.
 
+## Exercice apporté par l'étudiant (story 9.4)
+
+- Actif seulement si `TUTEUR_COMPLEMENT` et `TUTEUR_EXERCICE` sont allumés (les deux éteints par défaut). Inactif : prompts, schémas, limites,
+  requêtes SQL, contrat de comportement et empreintes d'évaluation sont ceux d'avant ; la colonne `messages.est_enonce` n'est ni lue ni écrite
+  (le code fonctionne sans la migration `0028`). Seul ajout visible : `longueur_max_question` dans `/api/v1/me`.
+- Classement `classification_question_v6` (v5 conservée) : intentions `exercice` (le message apporte un énoncé) et `suite_exercice` (demande
+  sur l'énoncé en cours). Le message est classé entier ; le début de l'énoncé en cours (2 000 caractères) arrive dans un bloc non fiable.
+- Énoncé en cours : dernier message `est_enonce` de la Session jusqu'à la question traitée (`sessions.service.etat_enonce`). La colonne est écrite
+  à la création d'une question classée `exercice`, jamais modifiée. La règle d'intention unique est `chat.exercice.resoudre` (service et rejeux) :
+  `suite_exercice` sans énoncé vaut `question` ; une question déjà écrite et marquée reste un énoncé ; une relance ou une régénération ne crée
+  jamais d'énoncé (un classement `exercice` y vaut `suite_exercice`), et un long message déjà accepté reste une demande sur l'énoncé.
+- Longueur : 12 000 avant le classement, puis `422 QUESTION_TROP_LONGUE` (rien d'écrit) au-delà de 2 000 pour toute autre intention, après les
+  refus et la confirmation de données personnelles. La recherche, le reclassement et la notation reçoivent 2 000 caractères au plus.
+  Interrupteur éteint après coup : régénérer une question enregistrée de plus de 2 000 caractères reçoit ce même refus, avant tout appel de
+  modèle et sans rien écrire (elle serait tronquée et pourrait remplacer une bonne réponse).
+- Premier message d'une Session sur la voie de l'exercice : la recherche utilise `question_autonome` (les notions à chercher) après le même
+  contrôle que la réécriture (`pipeline.autonome_retenue`, service et rejeux) ; vide, non conforme ou suspecte, elle est abandonnée sans échec
+  et la recherche part des 2 000 premiers caractères. Hors de cette voie, sans contexte, elle reste ignorée.
+- Demande sur l'énoncé en cours : un bloc non fiable de plus porte la dernière réponse du contexte, 12 000 caractères au plus, en gardant sa
+  fin et ses 1 000 premiers caractères (l'historique ne garde que le début de chaque message) : « la suite » reprend là où elle s'est arrêtée.
+- Exposants et indices : dans l'énoncé, la dernière réponse et la demande à la génération, et dans le message et l'extrait montrés au
+  classement actif, ils sont écrits `^2`, `^(-3)`, `_2`, `_(n)` avant la neutralisation. Si cette écriture faisait manquer un seul retrait, le
+  texte est neutralisé sans elle. Le texte enregistré reste celui de l'étudiant.
+- Génération : voie du complément (découpage, contrôles et reprise de la story 9.2) avec `reponse_v10` (`reponse_v11` avec images), quelles que
+  soient `propre_a_la_classe` et `besoin_web`, sans recherche web. L'énoncé entier est dans un bloc non fiable, neutralisé, au-delà même des 6
+  messages du contexte ; dans l'historique il reste plafonné comme tout message. Quand le message est l'énoncé, la place de la question porte une
+  phrase fixe (`DEMANDE_SUR_ENONCE`) : l'énoncé n'est donné qu'une fois. Sortie bornée par `EXERCICE_MAX_TOKENS` (6 000), reprise comprise.
+- Fin de réponse, après les contrôles : phrase de coupure si le flux s'est arrêté faute de place (`finish_reason` `length`,
+  `LLMReponseCoupee` ; sur les autres voies, c'est toujours une panne), puis phrase de vérification si un complément existe. Un flux coupé avant
+  tout texte reste une panne, sans nouvel essai sur cette voie (le même appel serait facturé deux fois) ; la consommation d'un flux coupé est
+  relevée avant l'erreur. Une réponse coupée passe les mêmes contrôles : coupée avant la première citation, elle est retirée. Un bloc de code
+  resté ouvert est fermé avant les phrases ; une ligne de code en ligne (trois accents graves refermés) n'ouvre pas de bloc.
+- Suppression de la Session, de l'historique ou du compte : l'énoncé disparaît avec ses messages.
+- Évaluation : configuration (donc empreinte) enrichie seulement actif (`classification_question_v6`, `reponse_v10`, `exercice_max_tokens`) ;
+  les rejeux transmettent l'énoncé en cours.
+- Limites connues, à mesurer à la story 9.7 : les passages et l'historique restent normalisés NFKC (`x²` y devient `x2`) ; hors du code, un
+  texte entre crochets fait de nombres (`[0, 1]`) est retiré de la solution comme une citation (le prompt demande de l'écrire en code) ; le
+  contrôle de recopie porte aussi sur la solution (un exercice tiré d'un cours indexé peut être retiré s'il est recopié) ; quand la Session a
+  un contexte, un modèle de classement qui recopierait l'énoncé dans `question_autonome` (500 caractères au plus) donnerait un `503`.
+
 ## Notation des passages et décision cours / mixte / web (story 3.7, volet backend)
 
 - Migration `0012_decision_reponse.sql` (l'epic prévoyait `0011`, déjà prise) : `messages.decision` (`cours|mixte|web`) et

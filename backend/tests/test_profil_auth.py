@@ -179,6 +179,7 @@ def test_migration_0001_applique_une_fois_avec_rls(base_vierge):
         "0025_compteurs.sql",
         "0026_suppression_compte.sql",
         "0027_metadonnees_documents.sql",
+        "0028_enonce_exercice.sql",
     ]
     assert appliquer_migrations(base_vierge) == []
     tables = {
@@ -265,6 +266,7 @@ def test_creation_201_puis_200_sans_ecraser(client, cle_ec, base_migree):
         "role": "etudiant",
         "mode_affichage": "systeme",
         "information_vue": False,
+        "longueur_max_question": 2000,
     }
     premiere = lire(base_migree[0], "SELECT derniere_connexion FROM profils")[0][0]
     assert premiere is not None and premiere.utcoffset().total_seconds() == 0

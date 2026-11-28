@@ -13,9 +13,14 @@ export function salutation(prenom: string | null | undefined): string {
   return p ? `${TEXTES_ACCUEIL.salutation} ${p}` : TEXTES_ACCUEIL.salutation;
 }
 
-// Limite de la question (validation d'entrée, FR-4) et seuil d'apparition du compteur (80 %).
+// Limite de la question (validation d'entrée, FR-4) et seuil d'apparition du compteur (80 %). La limite en vigueur vient du
+// profil (`longueur_max_question`, story 9.4) ; `LONGUEUR_MAX_QUESTION` est celle d'une question, et la valeur par défaut.
 export const LONGUEUR_MAX_QUESTION = 2000;
-export const SEUIL_COMPTEUR_QUESTION = 1600;
+
+/** Longueur à partir de laquelle le compteur est visible pour une limite donnée. */
+export function seuilCompteur(limite: number): number {
+  return Math.floor((limite * 4) / 5);
+}
 
 export const TEXTES_COMPOSITEUR = {
   libelle: "Votre question",
@@ -34,8 +39,22 @@ export function formaterNombre(n: number): string {
 }
 
 /** « 1 612 / 2 000 » */
-export function texteCompteur(n: number): string {
-  return `${formaterNombre(n)} / ${formaterNombre(LONGUEUR_MAX_QUESTION)}`;
+export function texteCompteur(n: number, limite: number = LONGUEUR_MAX_QUESTION): string {
+  return `${formaterNombre(n)} / ${formaterNombre(limite)}`;
+}
+
+/** Refus de longueur pour une limite donnée (2 000 : le texte du refus d'une question, aussi celui du serveur). */
+export function texteTropLong(limite: number): string {
+  return limite === LONGUEUR_MAX_QUESTION
+    ? TEXTES_COMPOSITEUR.trop
+    : `Votre message dépasse ${formaterNombre(limite)} caractères. Raccourcissez-le pour l'envoyer.`;
+}
+
+/** Annonce unique à l'approche de la limite. */
+export function texteApproche(limite: number): string {
+  return limite === LONGUEUR_MAX_QUESTION
+    ? TEXTES_COMPOSITEUR.approche
+    : `Vous approchez de la limite de ${formaterNombre(limite)} caractères.`;
 }
 
 // Textes de la zone de conversation (remplaçable, stories 3.4 et 3.5).

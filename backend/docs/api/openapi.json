@@ -1185,6 +1185,10 @@
             "title": "Information Vue",
             "type": "boolean"
           },
+          "longueur_max_question": {
+            "title": "Longueur Max Question",
+            "type": "integer"
+          },
           "mode_affichage": {
             "enum": [
               "clair",

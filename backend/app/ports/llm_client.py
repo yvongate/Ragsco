@@ -20,8 +20,9 @@ CLASSES = ("ok", "injection")
 CategorieQuestion = Literal["ok", "injection", "contenu_inacceptable", "donnees_personnelles", "hors_cadre"]
 CATEGORIES_QUESTION = ("ok", "injection", "contenu_inacceptable", "donnees_personnelles", "hors_cadre")
 NIVEAU_MAX_CLASSIFICATION = 3
-Intention = Literal["question", "salutation", "remerciement", "presentation"]
+Intention = Literal["question", "salutation", "remerciement", "presentation", "exercice", "suite_exercice"]
 INTENTIONS = ("question", "salutation", "remerciement", "presentation")
+INTENTIONS_EXERCICE = ("exercice", "suite_exercice")  # story 9.4 : admises seulement avec la variante de l'exercice
 
 
 class ErreurLLM(Exception):
@@ -49,6 +50,11 @@ class LLMQuotaEpuise(LLMRefusDefinitif):
 # Ligne d'erreur explicite (aucune donnée) écrite par les adaptateurs quand le crédit du fournisseur est épuisé : signal de
 # l'Administrateur (journal seulement). Garde le mot « Quota » (journaux existants) et nomme le crédit épuisé.
 JOURNAL_CREDIT_EPUISE = "Quota ou facturation épuisé : crédit du fournisseur d'IA épuisé (%s, statut %s), recharger le crédit"
+
+
+class LLMReponseCoupee(LLMIndisponible):
+    """Flux arrêté par le fournisseur faute de place (`finish_reason` `length`) : le texte reçu est incomplet. Une panne comme les
+    autres, sauf sur la voie de l'exercice (story 9.4), qui garde ce texte et dit qu'il est coupé."""
 
 
 class SortieNonConforme(ErreurLLM):
@@ -144,6 +150,7 @@ def lire_classification(
     *,
     avec_intention: bool = False,
     avec_complement: bool = False,
+    avec_exercice: bool = False,
 ) -> Classification:
     """Valide `{"categorie", "niveau", "sujet_sensible", "question_autonome"}` (story 5.1) : exactement ces quatre champs
     (manquant ou supplémentaire : `SortieNonConforme`), `categorie` dans l'énumération, `niveau` entier de 0 à 3 (booléen
@@ -152,7 +159,8 @@ def lire_classification(
     il lève `SortieNonConforme` (nouvel essai) ou `ReecritureSuspecte` (traitée comme `injection`).
     `avec_intention` (story 9.1) : un cinquième champ `intention`, obligatoire, parmi `INTENTIONS` ; sans lui, il est refusé.
     `avec_complement` (story 9.2, version 5) : `intention` et les deux booléens `propre_a_la_classe` et `besoin_web`, tous
-    obligatoires (sortie incomplète : non conforme) ; sans lui, les deux booléens sont refusés."""
+    obligatoires (sortie incomplète : non conforme) ; sans lui, les deux booléens sont refusés. `avec_exercice` (story 9.4,
+    version 6, avec `avec_complement`) : `intention` peut aussi valoir `exercice` ou `suite_exercice`, refusées sans lui."""
     contenu = _objet_json(brut)
     champs = {"categorie", "niveau", "sujet_sensible", "question_autonome"}
     indications = ("propre_a_la_classe", "besoin_web") if avec_complement else ()
@@ -160,7 +168,8 @@ def lire_classification(
     if set(contenu) != champs | set(indications) | ({"intention"} if avec_intention else set()):
         raise SortieNonConforme("Classification hors schéma")
     intention = contenu["intention"] if avec_intention else "question"
-    if intention not in INTENTIONS or any(type(contenu[nom]) is not bool for nom in indications):
+    admises = INTENTIONS + INTENTIONS_EXERCICE if avec_exercice else INTENTIONS
+    if intention not in admises or any(type(contenu[nom]) is not bool for nom in indications):
         raise SortieNonConforme("Classification hors schéma")
     propre, web = (contenu[nom] for nom in indications) if indications else (False, False)
     niveau = contenu["niveau"]
@@ -331,6 +340,7 @@ class LLMClient(Protocol):
         *,
         avec_intention: bool = False,
         avec_complement: bool = False,
+        avec_exercice: bool = False,
     ) -> Classification:
         """Classification ET réécriture d'une question en UN appel (story 5.1, remplace `reecrire_question` de la story
         3.6) : sortie JSON à schéma strict `{categorie, niveau, sujet_sensible, question_autonome}` (`lire_classification`),
@@ -341,7 +351,8 @@ class LLMClient(Protocol):
         `SortieNonConforme` après le nouvel essai ; ni la question ni la réécriture ne figurent dans un message d'erreur ou
         un journal. `avec_intention` (story 9.1) : schéma à cinq champs (`classification_question_v4`) et lecture stricte
         de `intention` ; faux (défaut), schéma et lecture de la version 3. `avec_complement` (story 9.2) : schéma à sept
-        champs (`classification_question_v5`, intention comprise). L'appelant ne passe ces options que lorsqu'elles sont vraies."""
+        champs (`classification_question_v5`, intention comprise). `avec_exercice` (story 9.4, avec `avec_complement`) : schéma de
+        `classification_question_v6` (intentions de l'exercice). L'appelant ne passe ces options que lorsqu'elles sont vraies."""
         ...
 
     async def resumer_session(self, systeme: str, utilisateur: str, valider: Callable[[str], str]) -> str:
@@ -388,6 +399,6 @@ class LLMClient(Protocol):
         nouvel essai avant lui sont gérés par le pipeline (`chat.pipeline`), qui rouvre un flux si besoin.
         Lève `LLMRefusDefinitif` (dont `LLMQuotaEpuise`) sans nouvel essai possible, ou `LLMIndisponible` (429, 5xx,
         délai, coupure en cours de flux, fin anormale : `finish_reason` autre que `stop`, `attente` = `Retry-After`),
-        sans texte de question ni de réponse dans le message ; clé absente : `LLMRefusDefinitif` sans appel.
+        sans texte de question ni de réponse dans le message (`LLMReponseCoupee` quand `finish_reason` vaut `length`) ; clé absente : `LLMRefusDefinitif` sans appel.
         Les fragments déjà reçus sont livrés AVANT l'exception."""
         ...

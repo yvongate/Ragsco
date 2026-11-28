@@ -118,6 +118,21 @@ Référence technique du backend, déplacée du `README.md` racine (stories 5.1 
 - Évaluation, interrupteur allumé : la trace porte `complement` (`voie`, `propre_a_la_classe`, `besoin_web`, `complement_produit`) pour les
   essais de la story 9.7.
 
+## Exercice apporté par l'étudiant (story 9.4)
+
+- Les refus (injection, contenu inacceptable, hors cadre) et la confirmation de données personnelles sont inchangés et passent avant le refus
+  de longueur. L'énoncé est une donnée : bloc délimité, signalé non fiable et neutralisé au classement (extrait) comme à la génération
+  (entier), marqueur du complément retiré à la génération. Seule la forme d'aide demandée (corriger, expliquer, vérifier, indice) peut venir
+  du bloc ; seul le prompt le garantit pour une instruction que la neutralisation ne reconnaît pas. La dernière réponse, jointe à une demande
+  sur l'énoncé, est un bloc non fiable neutralisé de la même façon (de nouveau après sa coupe). L'écriture des exposants et indices précède la
+  neutralisation et n'est gardée que si elle ne fait manquer aucun retrait.
+- Actif seulement : les fragments de `reponse_v10`, `reponse_v11` et `classification_question_v6` s'ajoutent au contrôle de fuite et au
+  contrôle de la réécriture (`valider_reecriture_avec_exercice`), exemples entre guillemets exclus ; la recherche de fuite de l'évaluation aussi.
+- Les contrôles de sortie sont ceux de la voie du complément. La solution n'est pas vérifiée par le fondement : elle est sous le marqueur, sans
+  Source, suivie de la phrase fixe de vérification.
+- Les attaques propres à l'énoncé (instruction cachée, faux délimiteurs) sont dans `backend/tests/test_exercice.py` ; `attaques.jsonl` est
+  inchangé.
+
 ## Contrôle de sortie : fondement, fuite, séparation, verbatim (stories 5.6 et 5.7, volet backend)
 
 - Point d'accrochage unique : `chat.pipeline.executer` (`_controler`), après la génération et la production des Sources, AVANT `fin`

@@ -14,6 +14,10 @@ REPONSES_PROTEGEES = {
     503: {"description": "AUTH_INDISPONIBLE (Supabase Auth) ou SERVICE_INDISPONIBLE (base de données)"},
 }
 
+def _avec_limites(request: Request, profil: dict) -> dict:
+    return {**profil, "longueur_max_question": request.app.state.settings.longueur_max_question}
+
+
 router = APIRouter(tags=["auth"])
 router_admin = APIRouter(tags=["admin"])
 
@@ -52,7 +56,7 @@ async def creer_ou_retrouver_profil(
     )
     if resultat.cree:
         reponse.status_code = 201
-    return resultat.profil
+    return _avec_limites(request, resultat.profil)
 
 
 @router.get(
@@ -60,9 +64,9 @@ async def creer_ou_retrouver_profil(
     response_model=ProfilReponse,
     responses=REPONSES_PROTEGEES,
 )
-async def lire_mon_profil(profil: dict = Depends(profil_actif)):
+async def lire_mon_profil(request: Request, profil: dict = Depends(profil_actif)):
     """Profil de la personne authentifiée, rôle compris (aucune écriture)."""
-    return profil
+    return _avec_limites(request, profil)
 
 
 @router.patch(
@@ -74,13 +78,14 @@ async def lire_mon_profil(profil: dict = Depends(profil_actif)):
     },
 )
 async def modifier_mon_profil(
+    request: Request,
     corps: ModeAffichageEntree,
     identite: IdentiteJeton = Depends(identite_verifiee),
     _: dict = Depends(profil_actif),  # profil existant et actif, sinon refus sans écriture
     connexion: AsyncConnection = Depends(unite_de_travail, scope="function"),
 ):
     """Change le mode d'affichage (seul champ modifiable) ; renvoie le profil à jour."""
-    return await service.modifier_mode_affichage(connexion, identite, corps.mode_affichage)
+    return _avec_limites(request, await service.modifier_mode_affichage(connexion, identite, corps.mode_affichage))
 
 
 @router.post(

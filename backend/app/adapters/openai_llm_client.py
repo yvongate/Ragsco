@@ -35,6 +35,7 @@ from app.ports.llm_client import (
     LLMIndisponible,
     LLMQuotaEpuise,
     LLMRefusDefinitif,
+    LLMReponseCoupee,
     ReecritureSuspecte,
     SortieNonConforme,
     MetadonneesDocument,
@@ -51,6 +52,7 @@ from app.prompts import (
     classification_question_v3,
     classification_question_v4,
     classification_question_v5,
+    classification_question_v6,
     classification_v1,
     fondement_v1,
     metadonnees_document_v1,
@@ -191,11 +193,14 @@ class OpenAILLMClient:
         *,
         avec_intention: bool = False,
         avec_complement: bool = False,
+        avec_exercice: bool = False,
     ) -> Classification:
         messages = [{"role": "system", "content": systeme}, {"role": "user", "content": utilisateur}]
         prompt = classification_question_v4 if avec_intention else classification_question_v3
         if avec_complement:
             prompt = classification_question_v5
+        if avec_exercice:
+            prompt = classification_question_v6
         return await self._completer(
             self._modele_petit,
             messages,
@@ -203,7 +208,7 @@ class OpenAILLMClient:
             prompt.SCHEMA_SORTIE,
             self._delai_petit,
             lambda brut: lire_classification(
-                brut, valider, avec_intention=avec_intention, avec_complement=avec_complement
+                brut, valider, avec_intention=avec_intention, avec_complement=avec_complement, avec_exercice=avec_exercice
             ),
         )
 
@@ -311,7 +316,12 @@ class OpenAILLMClient:
             raise LLMIndisponible("Flux du modèle interrompu")
         if fin_choisie not in FINS_NORMALES:  # `length`, `content_filter`, absence : réponse tronquée ou filtrée
             journal.warning("Flux du modèle terminé anormalement : %s", fin_choisie)
-            raise LLMIndisponible("Réponse du modèle incomplète")
+            if fin_choisie != "length":
+                raise LLMIndisponible("Réponse du modèle incomplète")
+            if usage is not None:  # l'appel est facturé : sa consommation est relevée avant l'erreur
+                self._signaler_usage(self._modele_principal, usage)
+                yield FragmentReponse(usage=usage)
+            raise LLMReponseCoupee("Réponse du modèle incomplète")
         if usage is not None:
             self._signaler_usage(self._modele_principal, usage)
             yield FragmentReponse(usage=usage)
